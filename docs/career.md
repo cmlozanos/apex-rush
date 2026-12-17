@@ -23,3 +23,18 @@ El taller tiene diez mejoras de tres niveles y ocho opciones estéticas. Las mon
 - `make check-3d`: controlador automático con recarga entre 100 fases, seis licencias, copas, guardado y errores de almacenamiento. 24 llegadas especiales (4 coches × 3 pruebas × 2 controles). Mallas: 80 variantes y 24 pistas más seis especiales. No es una prueba con niños.
 - Con servidor local y Playwright, `make browser-3d` en Chromium 95 y 151: actualización diferida y offline, avance de fase 1 a 2, taller, controles, turbo y gráficos. `make cups` en Chromium 95: primera manga offline de cada especial, recarga, continuidad y clasificaciones independientes.
 - `make tablets` comprueba geometría táctil, selección y movimiento en 14 tamaños CSS de escritorio emulado. No certifica GPU, temperatura, multitáctil físico ni FPS en Android. Para tirones, usa Calidad adaptativa o Ligero.
+
+## Fuera de pista · 17/12/2026 · df5d35c15953dec8
+
+Ampliación local aprobada («sí» a los cinco apartados). En las dos copas especiales ya no hay bifurcación forzada. En Automático encadena deslizamientos hacia el mismo lado y deja de deslizar para volver. En Manual dirige el coche de vuelta. La cámara acompaña la salida. Los circuitos generales conservan sus guardarraíles.
+
+- [Dakar](raid-offroad.png): hasta 30 m a cada lado del eje, con tierra junto al recorrido y terreno natural más allá. Puedes acortar por el interior de las curvas, esquivar las rocas grandes o saltar crestas a velocidad suficiente. Las balizas son guías, no paredes. Cerca del límite exterior el desplazamiento lateral se atenúa sin invertirlo. No es mundo abierto.
+- [Fórmula 1](formula-offroad.png): piano, escapatoria, hierba y grava antes del muro visible a 15 m del eje. A alta velocidad, un giro brusco en Manual puede provocar un trompo. No da turbo de acrobacia.
+- Se muestrea el suelo bajo cada rueda y se combinan agarre delantero, deslizamiento trasero y resistencia por lado. La velocidad objetivo cambia sin imponer un corte instantáneo. La IA usa los mismos coeficientes y obstáculos con su propio control de dirección. Es una aproximación arcade, no cuatro suspensiones mecánicas simuladas.
+
+| Trabajo | Responsable | Criterio y evidencia local | Estado |
+|---|---|---|---|
+| Física y trazado | Apex Rush | `make check-3d`: antes fallaba el cruce de 5,5 m sin rivales. Ahora se cruzan ambos lados en ambos controles. A 60 m/s tras 1 s con gas, Vórtice en grava 43,1 m/s; Duna Norte en arena 56,73 m/s. Dos escenarios distintos, no una medición real. | Verificado |
+| Navegación y efectos | Apex Rush | `make cups`: gestos offline en 1024×600 (Chromium 95 y 151), primera manga y reanudación de cada copa en 95. Capturas anteriores. `tests/updates.cjs` y `tests/graphics.cjs` en 95. | Verificado |
+| Controles | Apex Rush | `make tablets` en Chromium 95 y 151: 14 tamaños por motor, sin errores de UI; matriz general, no cada copa en cada tamaño. Hubo medianas de hasta 50 ms por cuadro en adaptativo con tareas concurrentes. | Verificado en emulación |
+| Rendimiento en dispositivo | Apex Rush | Medir fluidez sostenida y tacto en Android; sin tablet conectada por ADB. | Pendiente |

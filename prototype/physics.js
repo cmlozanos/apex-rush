@@ -2,7 +2,7 @@
   'use strict';
 
   function offset(d, branch) {
-    if (straight || !branch || d <= layout.split || d >= layout.join) return 0;
+    if (straight || openCourse() || !branch || d <= layout.split || d >= layout.join) return 0;
     return branch * 16 * Math.sin(Math.PI * (d - layout.split) / 400) ** 2;
   }
 
@@ -64,8 +64,17 @@
 
   const terrain = ['arena', 'dunas', 'roca', 'grava'];
   function surface(d, category = series, x = 0) {
-    if (category === 'raid') return terrain[Math.floor(Math.max(0, d) / 300) % 4];
-    if (category === 'formula' && Math.abs(x) >= 5) return 'piano';
+    const lateral = Math.abs(x);
+    if (category === 'raid') {
+      if (lateral >= 6.6 && lateral < 11) return 'tierra';
+      return terrain[Math.floor(Math.max(0, d) / 300) % 4];
+    }
+    if (category === 'formula') {
+      if (lateral >= 10.3) return 'grava';
+      if (lateral >= 8.5) return 'hierba';
+      if (lateral >= 6.6) return 'escapatoria';
+      if (lateral >= 5) return 'piano';
+    }
     return 'asfalto';
   }
 
@@ -104,6 +113,12 @@
     car('Vórtice', 0x2456ff, 100, 94, 91, 42, 82, 49, 40),
     car('Cénit', 0x12ddb0, 94, 96, 100, 38, 85, 53, 43)
   ];
+
+  const axles = [1.42,1.42,1.42,1.42,1.66,1.42,1.42,1.42,1.56,1.59,1.42,1.63,1.49,1.55,1.79,1.75];
+  cars.forEach((stats, i) => {
+    stats.axle = axles[i];
+    stats.half = i >= 14 ? .8175 : i >= 12 ? .83 : i === 8 ? .82 : i === 9 || i === 11 ? .815 : .87;
+  });
 
   const profiles = [
     { name: 'Vega', skill: 0.89, pass: 16, boostAt: 280, lane: -3 },
@@ -165,7 +180,7 @@
 
   function advance(car, distance) {
     car.d = Math.max(0, car.d + distance);
-    if (!straight && car.d >= layout.split && car.d < layout.join) {
+    if (!straight && !openCourse() && car.d >= layout.split && car.d < layout.join) {
       if (!car.branch) car.branch = car.x < 0 ? -1 : 1;
     } else car.branch = 0;
   }
@@ -177,7 +192,7 @@
   function suspension(s, previous, oldX, dt) {
     const ground = ramp(s.d, s.x);
     const lip = previous <= layout.first + 30 ? layout.first + 30 : layout.second + 30;
-    if (previous <= lip && s.d > lip && ramp(lip, s.x) && s.air === ramp(previous, oldX)) {
+    if (!s.flight && previous <= lip && s.d > lip && ramp(lip, s.x) && s.air === ramp(previous, oldX)) {
       s.air = ramp(lip, s.x);
       s.vertical = s.v * s.air / 30 * (1 + (cars[s.model].jump - 75) / 100 + (s.tuning?.suspension ?? 0) * 0.08);
       s.flight = (s.vertical + Math.sqrt(s.vertical ** 2 + 2 * 9.81 * s.air)) / 9.81;
@@ -185,6 +200,18 @@
       if (s.barrel) s.roll = 0;
       dt *= (s.d - lip) / (s.d - previous);
     }
+    // Compare the vertical acceleration needed to follow the crest with gravity.
+    if (series === 'raid' && !s.flight && !s.air && !ground && s.v > 25 &&
+        surface(previous) === 'dunas' && Math.abs(s.x) > 6.6) {
+      const slope = (height(previous+1)-height(previous-1))/2;
+      const curvature = height(previous+1)+height(previous-1)-2*height(previous);
+      if (curvature*s.v*s.v < -9.81 && slope > 0) {
+        s.dune = true;
+        s.flight = 1;
+        s.vertical = slope * (s.d-previous)/dt;
+      }
+    }
+    if (s.dune) s.air += height(previous)-height(s.d);
     s.air += s.vertical * dt - 4.905 * dt * dt;
     s.vertical -= 9.81 * dt;
     if (s.barrel) {
@@ -194,6 +221,7 @@
       if (s.flight) {
         recharge(s, s.barrel ? 0.8 : 0.5);
         s.flight = 0;
+        s.dune = false;
         s.barrel = false;
         s.roll = 0;
       }
@@ -202,54 +230,106 @@
     }
   }
 
-  // Arcade coefficients: loose surfaces trade traction for slip and rolling loss.
-  const loose = {
-    arena: { grip: 0.67, loss: 5, rough: 0.2 },
-    dunas: { grip: 0.55, loss: 8, rough: 0.7 },
-    roca: { grip: 0.78, loss: 4, rough: 1 },
-    grava: { grip: 0.83, loss: 2, rough: 0.45 }
-  };
-  const road = { grip: 1, speed: 0, rough: 0 };
+  function openCourse() { return series === 'raid' || series === 'formula'; }
+  function limit() { return series === 'raid' ? 30 : series === 'formula' ? 14 : 5.5; }
 
+  // Relative cruising pace: single-seater, road car, 4x4, buggy; then grip and roughness.
+  const soils = {
+    asfalto:     [1, 1, 1, 1, 1, 0],
+    piano:       [.95, .97, .99, .99, .65, .6],
+    escapatoria: [.90, .95, 1, 1, .90, .05],
+    hierba:      [.55, .75, .95, .92, .52, .3],
+    tierra:      [.45, .70, 1, 1, .86, .25],
+    grava:       [.30, .55, .95, .98, .83, .45],
+    arena:       [.20, .40, .95, 1, .67, .2],
+    dunas:       [.15, .30, .90, .95, .55, .7],
+    roca:        [.10, .25, .85, .75, .78, 1]
+  };
+  const road = { grip: 1, rough: 0, speed: 0, pace: 1, pull: 0, rearSlip: 0 };
   function handling(car) {
-    const ground = surface(car.d, series, car.x);
-    if (series === 'raid') {
-      const soil = loose[ground], four = car.model === 12;
-      const grip = soil.grip + (four ? 0.14 : 0);
-      const rough = soil.rough * (four ? 0.65 : 1) / (1 + (car.tuning?.suspension ?? 0) * 0.3);
-      return { grip, rough, speed: -soil.loss - rough * 3 + (four ? 0 : 2) };
+    if (!openCourse()) return road;
+    const m = car.model, type = m >= 14 ? 0 : m === 12 ? 2 : m === 13 ? 3 : 1;
+    const yaw = car.yaw || 0, sin = Math.sin(yaw), cos = Math.cos(yaw);
+    const {axle, half} = cars[m];
+    function tyre(z, x) {
+      return soils[surface(car.d + z*cos - x*sin, series, car.x + z*sin + x*cos)];
     }
-    if (series === 'formula') {
-      const kerb = ground === 'piano';
-      const load = Math.min(1, (car.v / 70) ** 2) * (car.model === 15 ? 0.45 : 0.32);
-      const grip = (kerb ? 0.65 : 1) * (1 + load);
-      return { grip, rough: kerb ? 0.6 : 0,
-        speed: (car.model === 15 ? 17 : 20) - (kerb ? 12 : 0) };
+    const fl = tyre(axle,-half), fr = tyre(axle,half), rl = tyre(-axle,-half), rr = tyre(-axle,half);
+    const front = (fl[type]+fr[type])/2, rear = (rl[type]+rr[type])/2;
+    const pace = (front+rear)/2;
+    const pull = (fl[type]+rl[type]-fr[type]-rr[type]) * .055;
+    const load = type === 0 ? Math.min(1, (car.v/70)**2) * (m === 15 ? .45 : .32) : 0;
+    const rough = (fl[5]+fr[5]+rl[5]+rr[5]) * .25 * (type === 2 ? .65 : 1) /
+      (1 + (car.tuning?.suspension ?? 0) * .3);
+    const grip = ((fl[4]+fr[4])* .32 + (rl[4]+rr[4])* .18 + (type === 2 ? .14 : 0)) *
+      (1 + load) * (.35 + .65 * front);
+    const slope = series === 'raid' ? Math.max(0, height(car.d+1)-height(car.d)) : 0;
+    return { grip: grip * (1 - slope*2), rough, pace, pull, rearSlip: Math.max(0,front-rear),
+      speed: (type === 0 ? (m === 15 ? 17 : 20) : 0) - slope*25 - rough*3 };
+  }
+
+  function rockX(d, side) {
+    if (d < 0 || d > layout.length || d % 10 || surface(d) !== 'roca') return 0;
+    return side * (17 + 4 * Math.sin(d*1.37 + side*7));
+  }
+
+  function boundary(car, previous) {
+    const edge = limit(), side = Math.sign(car.x);
+    if (series === 'raid' && Math.abs(car.x) >= 9) {
+      const d = Math.round(car.d/10)*10, rock = rockX(d, side);
+      const clearance = Math.max(0, Math.abs(car.d-d)-1.7);
+      if (rock && Math.hypot(clearance, Math.max(0, Math.abs(car.x-rock)-1)) < 2.5) {
+        const away = car.x < rock ? -1 : 1;
+        car.x = rock + away * (1 + Math.sqrt(6.25-clearance**2));
+        if (!car.onRock) car.v *= .72;
+        car.onRock = true;
+        car.yaw = 0;
+        return;
+      }
     }
-    return road;
+    car.onRock = false;
+    if (Math.abs(car.x) <= edge) return;
+    car.x = side * edge;
+    if (series === 'raid') return;
+    if (Math.abs(previous) < edge && Math.abs(car.yaw) > .12 && car.v > 25) {
+      car.crash = .75 - .1 * (car.assistance || 0);
+      car.v *= .45 + (cars[car.model].strength - 75)*.005 + (car.tuning?.chassis ?? 0)*.05;
+      car.drift = false;
+    }
+    car.yaw = 0;
+  }
+
+  function resistance(car, feel, target, dt) {
+    if (car.air || car.v <= target) return;
+    car.v -= Math.min(car.v-target, (1-feel.pace)*19*dt);
+  }
+
+  // Shorter path on the inside of a bend, longer on the outside.
+  function travel(car, dt) {
+    const scale = series === 'raid' ? 1 - car.x * curve(car.d) : 1;
+    advance(car, car.v * Math.cos(car.yaw || 0) * dt / scale);
   }
 
   function steer(s, turn, dt, feel) {
     const bend = curve(s.d) * s.v;
-    const centering = s.assistance && !turn ? -s.x * 0.055 * (s.assistance / 3) : 0;
+    const centering = s.assistance && !turn ? clamp(-s.x * 0.055, -.32, .32) * (s.assistance / 3) : 0;
     const stats = cars[s.model];
     const guide = s.drift && !turn ? bend * 0.34 : 0;
-    const target = turn * (s.drift ? 0.33 + (stats.drift - 75) * 0.003 : 0.2) + centering + guide;
+    const target = turn * (s.drift ? 0.33 + (stats.drift - 75) * 0.003 : 0.2) + centering + guide + feel.pull + turn * feel.rearSlip * .18;
+    if (series === 'formula' && !s.assisted && !s.spinTime && s.v > 58 && Math.abs(turn) > .85 &&
+        (feel.rearSlip > .18 || feel.pace < .6) && Math.abs(s.yaw) > .15) {
+      s.spinTime = .8;
+      s.sliding = true;
+    }
     const response = (7 + s.tuning.tyres * 0.6 + (stats.grip - 75) * 0.06) * feel.grip;
     s.yaw += ((target - s.yaw) * response - bend * (1 - s.assistance / 3)) * dt;
     if (!s.barrel) s.roll += ((bend - s.yaw * 3) * 0.16 - s.roll) * 6 * dt;
     if (feel.rough && !s.air) s.roll += feel.rough * Math.sin(s.d * 0.8) * s.v * 0.035 * dt;
-    s.x += Math.sin(s.yaw) * s.v * dt;
-    if (Math.abs(s.x) > 5.5) {
-      const side = Math.sign(s.x);
-      s.x = side * 5.5;
-      if (Math.abs(s.yaw) > 0.12 && s.v > 25) {
-        s.crash = 0.75 - 0.1 * s.assistance;
-        s.v *= 0.45 + (stats.strength - 75) * 0.005 + s.tuning.chassis * 0.05;
-        s.drift = false;
-      }
-      s.yaw = -side * Math.sign(s.v) * 0.06;
-    }
+    const previous = s.x;
+    let shift = Math.sin(s.yaw) * s.v * dt;
+    if (series === 'raid' && shift*s.x > 0) shift *= clamp((30-Math.abs(s.x))/5, 0, 1);
+    s.x += shift;
+    boundary(s, previous);
   }
 
   function contact(a, b) {
@@ -267,10 +347,10 @@
     front.v += impulse * rearMass;
     const push = (dx < 0 ? -1 : 1) * (2 - Math.abs(dx));
     const old = a.x;
-    a.x = clamp(old - push / 2, -5.5, 5.5);
+    a.x = clamp(old - push / 2, -limit(), limit());
     const other = b.x;
-    b.x = clamp(other + push + a.x - old, -5.5, 5.5);
-    a.x = clamp(old - push + b.x - other, -5.5, 5.5);
+    b.x = clamp(other + push + a.x - old, -limit(), limit());
+    a.x = clamp(old - push + b.x - other, -limit(), limit());
     if (impact > 16 && rear === a && a.crash === 0) {
       a.crash = a.assisted ? 0.35 : 0.6;
       a.drift = false;
@@ -307,7 +387,8 @@
       r.lane = ahead && ahead.d - r.d > p.pass ? ahead.x : p.lane;
     }
     // Lift at the driver's chosen pace instead of spending the entire tank at once.
-    const attack = handling(r).speed + 34 + 1.9 * s.difficulty + 5 * p.skill;
+    const feel = handling(r);
+    const attack = (feel.speed + 34 + 1.9 * s.difficulty + 5 * p.skill) * feel.pace;
     if (r.mistake || r.v >= attack + 4) r.boost = 0;
     if (!r.boost && !r.mistake && r.nitro > 0.3 && r.v > 25 && r.v < attack &&
         (r.d >= r.nextBoost || r.passing)) {
@@ -321,22 +402,27 @@
     if (!quick) for (const r of s.rivals) if (!r.out) planRival(s, r);
     s.rivals.forEach((r, i) => {
       if (r.out) return;
+      if (r.crash) r.crash = Math.max(0, r.crash-dt);
       const previous = r.d, oldX = r.x;
       const stats = cars[r.model];
       const feel = handling(r);
       const lane = quick ? (i % 2 ? 3 : -3) : r.lane;
-      const aim = clamp(lane + curve(r.d + 20) * 95, -5.5, 5.5);
-      r.x += (aim - r.x) * (0.5 + stats.grip / 50) * feel.grip * dt;
+      const aim = clamp(lane + curve(r.d + 20) * 95, -limit(), limit());
+      const shift = (aim - r.x) * (0.5 + stats.grip / 50) * feel.grip;
+      r.yaw = openCourse() ? clamp(shift/Math.max(10,r.v),-.25,.25) + feel.pull : 0;
+      r.x += openCourse() ? Math.sin(r.yaw)*r.v*dt : shift*dt;
+      boundary(r, oldX);
       const skill = profiles[r.profile].skill;
       const base = quick ? paces[i] - (s.assisted ? 0.35 : 0) : 32 + 1.6 * s.difficulty + 4 * skill;
-      const pace = base + feel.speed + (stats.speed - 75) * 0.012 + routeSpeed(r) - 400 * Math.abs(curve(r.d)) / feel.grip;
+      const pace = (base + feel.speed + (stats.speed - 75) * 0.012 + routeSpeed(r) - 400 * Math.abs(curve(r.d)) / feel.grip) * feel.pace;
       const accel = quick ? 8.5 + stats.accel / 50 : 6 + s.difficulty * 0.5 + stats.accel / 50;
       if (r.boost) {
         r.v += 6.3 * feel.grip * (thrust[r.boost] + (stats.nitro - 75) * 0.002) * dt;
       } else {
         r.v += clamp((r.mistake ? pace * 0.72 : pace) - r.v, -12 * feel.grip * dt, accel * feel.grip * dt);
       }
-      advance(r, r.v * dt);
+      resistance(r, feel, pace, dt);
+      travel(r, dt);
       if (s.free && r.d >= layout.length) {
         r.d %= layout.length;
         r.nextBoost = profiles[r.profile].boostAt;
@@ -446,7 +532,10 @@
       s.spinTime = Math.max(0, s.spinTime - dt);
       if (s.spinTime < 1e-10) s.spinTime = 0;
       s.spin = s.spinTime ? tau * (1 - s.spinTime / 0.8) : 0;
-      if (!s.spinTime) recharge(s, 0.35);
+      if (!s.spinTime) {
+        if (!s.sliding) recharge(s, 0.35);
+        s.sliding = false;
+      }
     }
 
     if (input.brake || (!s.assisted && (!input.gas || s.v < 0))) s.boost = 0;
@@ -469,7 +558,7 @@
     controls(s, input, dt);
     if (s.crash > 0) {
       s.crash = Math.max(0, s.crash - dt);
-      s.x *= 1 - 3 * dt;
+      if (!openCourse()) s.x *= 1 - 3 * dt;
       s.yaw *= 1 - 6 * dt;
       s.roll *= 1 - 6 * dt;
     } else {
@@ -481,7 +570,7 @@
       const setup = s.tuning;
       const feel = handling(s);
       const cornerLoss = 400 * bend * (1 + (75 - stats.grip) / 150 - setup.aero * 0.1) / feel.grip;
-      const cruise = 50 + setup.gear * 1.2 + (stats.speed - 75) * 0.035 - cornerLoss + routeSpeed(s) + feel.speed;
+      const cruise = (50 + setup.gear * 1.2 + (stats.speed - 75) * 0.035 - cornerLoss + routeSpeed(s) + feel.speed) * feel.pace;
       let target = cruise;
       let acceleration = (12 + setup.engine + setup.weight * 0.5 + (stats.accel - 75) * 0.1) * feel.grip;
       // With gas held, blend drag back in and ease toward cruise from above.
@@ -507,9 +596,10 @@
       } else {
         s.v += clamp(target - s.v, -braking * dt, acceleration * dt);
       }
+      if (!input.brake) resistance(s, feel, cruise, dt);
       steer(s, turn, dt, feel);
     }
-    advance(s, s.v * Math.cos(s.yaw) * dt);
+    travel(s, dt);
     if (s.free) s.d %= layout.length;
     else s.d = Math.min(layout.length, s.d);
     if (!s.d && s.v < 0) s.v = 0;
@@ -531,7 +621,7 @@
     }
   }
 
-  const Drive = { cars, setTrack, surface, course: () => layout, create, step, offset, curve, height, ramp };
+  const Drive = { cars, handling, rockX, limit, setTrack, surface, course: () => layout, create, step, offset, curve, height, ramp };
   if (typeof window !== 'undefined') window.Drive = Drive;
   if (typeof module !== 'undefined' && module.exports) module.exports = Drive;
 })();

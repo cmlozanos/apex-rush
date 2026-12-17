@@ -3,7 +3,7 @@ import {options,createRun,monitor,hud} from './events.js';
 import {updates} from './updates.js';
 import {edges} from './edges.js';
 import {support,suspension,detail} from './ride.js';
-import {wake} from './wake.js';
+import {wake,sand} from './wake.js';
 import {controls} from './controls.js';
 import {preferences,display,save,tracks} from './selection.js';
 import {quality} from './quality.js';
@@ -41,6 +41,7 @@ function init(){
   }));
   const render=edges(T,renderer);
   const drawWake=wake(scene);
+  let drawSand;
   let scenery,layoutKey,session,ghost,ghostMesh,shift=false;
   const app=hub(selection,preview,start,home);
   const sessionId=crypto.getRandomValues(new Uint32Array(3)).join('-');
@@ -102,6 +103,7 @@ function init(){
     return entry.body;
   }
   const cockpit=controls(running,()=>show('pause'));
+  const lateralLimit=s=>s.series==='raid'||s.series==='formula'?Drive.limit():0;
   let swipe=null;
   function running(){return mode==='race'&&!locked&&!frozen&&!document.hidden&&$('error').hidden;}
   function reset(){shift=false;swipe=null;aim=null;cockpit.reset();last=credit=0;adaptive.reset();drag=null;}
@@ -136,7 +138,7 @@ function init(){
       const p=point(r.d,r.x,0,r.branch),next=point(r.d+1,r.x,0,r.branch);
       const yaw=Math.atan2(next.x-p.x,p.z-next.z);
       const slide=!i&&s.drift?s.yaw*.8:0;
-      const heading=i?0:s.yaw+s.spin+slide-(mode==='garage'?angle:0);
+      const heading=i?(r.yaw||0):s.yaw+s.spin+slide-(mode==='garage'?angle:0);
       const ground=support(r,body.userData.axle,body.userData.trackHalf,heading);
       shadow.visible=distance<60+level*20;
       shadow.material.uniforms.soft.value=.18+level*.19;
@@ -147,16 +149,22 @@ function init(){
       const flying=!i&&s.flight;
       body.rotation.set(flying?s.vertical*.038:ground.pitch,-yaw-heading,
         (flying?0:ground.bank)+(i?0:s.roll),'YXZ');
-      if(!i)body.userData.setBrake(cockpit.braking());
+      if(!i){
+        body.userData.setBrake(cockpit.braking());
+        const active=s.series==='raid'&&(mode==='race'||mode==='pause');
+        if(active&&!drawSand)drawSand=sand(scene);
+        if(drawSand)drawSand(s,body.userData,heading,level,active,motion,canvas.height);
+      }
       body.userData.flames.visible=!!r.boost;
     });
     const menu=mode!=='race'&&mode!=='pause';
     const portrait=camera.aspect<=1;
     const pull=motion?Math.min(1,s.v/80):0;
     const back=menu?(portrait?10:8):9.5+pull*.75;
-    const lateral=menu?4:s.x*.84-(motion?s.yaw*2:0);
+    const wide=lateralLimit(s)>0;
+    const lateral=menu?4:wide?s.x:s.x*.84-(motion?s.yaw*2:0);
     camera.position.copy(point(s.d-back,lateral,menu?2.35:3.3+s.air*.64,s.branch));
-    const target=point(s.d+(menu?0:10),menu?(portrait?0:-3.2):s.x*.72,menu?(portrait?-1.75:.86):.6+s.air*.43,s.branch);
+    const target=point(s.d+(menu?0:10),menu?(portrait?0:-3.2):wide?s.x:s.x*.72,menu?(portrait?-1.75:.86):.6+s.air*.43,s.branch);
     camera.fov=(menu?38:48+pull*9+(motion?boostView*2:0))+Math.max(0,1-camera.aspect)*43;
     camera.updateProjectionMatrix();camera.lookAt(target);
     if(!menu&&motion)camera.rotateZ(-Drive.curve(s.d)*s.v*.15-s.yaw*.1);
@@ -183,10 +191,10 @@ function init(){
     const {first,second,split,length}=Drive.course();
     if(session?.event.kind==='free')return '';
     if(s.d>length-140)return '¡Meta!';
-    if(s.drag)return '';
-    if(s.d>split-150&&s.d<split)return '◀ Desvío · Vía rápida ▶';
-    if(s.branch&&s.d<split+70)return s.branch<0?'Desvío':'Vía rápida';
-    if(s.series==='formula')return '';
+    if(s.drag||s.series==='formula')return '';
+    const wide=lateralLimit(s)>0;
+    if(!wide&&s.d>split-150&&s.d<split)return '◀ Desvío · Vía rápida ▶';
+    if(!wide&&s.branch&&s.d<split+70)return s.branch<0?'Desvío':'Vía rápida';
     if(s.d>first-135&&s.d<first+30)return 'Rampa ▶';
     if(s.d>second-140&&s.d<second+30)return '◀ Tirabuzón';
     return '';
@@ -207,7 +215,16 @@ function init(){
     last=now;
     while(credit>=1/60&&!state.finished){
       const input=cockpit.sample();
-      if(state.assisted&&aim&&state.d<aim.end&&!input.left&&!input.right){
+      if(state.assisted&&lateralLimit(state)){
+        if(input.left||input.right)aim=null;
+        else if(aim){
+          const error=aim.x-state.x-state.yaw*state.v/7;
+          if(Math.abs(error)<.35)aim.end=Math.min(aim.end,state.d+60);
+          if(state.d>=aim.end)aim=null;
+          // Zero hands steering back to assisted centering, even at the target.
+          else input.steer=Math.max(-1,Math.min(1,error*.6))||.0001;
+        }
+      }else if(state.assisted&&aim&&state.d<aim.end&&!input.left&&!input.right){
         const error=aim.x-state.x-state.yaw*state.v/7;
         input.left=error<-.25;input.right=error>.25;
       }
@@ -306,6 +323,13 @@ function init(){
   $('race').onpointermove=e=>{
     if(swipe&&swipe.id===e.pointerId&&Math.abs(e.clientX-swipe.x)>32){
       const side=Math.sign(e.clientX-swipe.x);swipe=null;
+      const limit=lateralLimit(state);
+      if(limit){
+        const x=(aim?.x??state.x)+side*3;
+        const target=Math.max(-limit,Math.min(limit,x));
+        aim={x:target,end:state.d+60+Math.abs(target-state.x)*8};
+        return;
+      }
       const {first,second,split}=Drive.course();
       if(!state.drag&&state.d>=split-150&&state.d<split)aim={x:side*2.6,end:split};
       else{

@@ -224,14 +224,14 @@ export function car(T, color, index = 0, level = 1, style = {}) {
   }
 
   const cyan = 0x78faff, glass = 0x132540;
-  const axle = [1.42,1.42,1.42,1.42,1.66,1.42,1.42,1.42,1.56,1.59,1.42,1.63,1.49,1.55,1.79,1.75][index] ?? 1.42;
+  const {axle, half} = Drive.cars[index];
   const raid = index === 12 || index === 13;
   const formula = index === 14 || index === 15;
   const radius = raid ? .47 : index === 8 ? .48 : index === 9 ? .46 : .36;
-  const inside = raid ? .66 : formula ? .635 : index === 8 ? .64 : index === 9 || index === 11 ? .63 : .74;
+  const inside = 2 * half - 1;
   group.userData.axle = axle;
   // Contact patch spans the flat tread, excluding the rounded sidewall.
-  group.userData.trackHalf = (inside+1)/2;
+  group.userData.trackHalf = half;
   let [pipeX,pipeY,pipeSize] = [.51,.335,.17];
 
   // Closed, bevelled volumes. Each section is [z, half-width, top, floor].

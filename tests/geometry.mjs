@@ -45,8 +45,19 @@ for(let n=0;n<30;n++){
   inspect(root,'track '+i);
   // Check for missing asphalt and overhead intrusions through both branches.
   const ray=new T.Raycaster();ray.far=4;
+  if(series==='raid')for(const side of [-1,1]){
+    const d=620, x=Drive.rockX(d,side);
+    ray.set(point(d,x,1),new T.Vector3(0,-1,0));
+    // From inside the obstacle the floor is still continuous; the roof is above us.
+    assert.ok(Math.abs(ray.intersectObjects(root.children,false)[0].distance-1)<.08);
+    ray.set(point(d,x,1),new T.Vector3(0,1,0));ray.far=8;
+    assert.ok(ray.intersectObjects(root.children,false).length,'missing physical rock');
+    ray.far=4;
+  }
+  // Avoid the raid rock belt (centres 13–21 m); probe dirt and both far edges.
+  const probes=series==='raid'?[-29,-9.5,-3,0,3,9.5,29]:series==='formula'?[-14,-9,-3,0,3,9,14]:[-3,0,3];
   for(let d=0;d<length;d+=7){
-    for(const branch of d>=split&&d<join?[-1,1]:[0])for(const x of [-3,0,3]){
+    for(const branch of d>=split&&d<join?[-1,1]:[0])for(const x of probes){
       const origin=point(d+.35,x,3+Drive.ramp(d+.35,x),branch);
       ray.set(origin,new T.Vector3(0,-1,0));
       const hit=ray.intersectObjects(root.children,false)[0];

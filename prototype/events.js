@@ -132,9 +132,9 @@ export function hud(r,s){
   const {kind,level,round}=r.event;
   const beacon=Math.min(r.length,(250+Math.floor(r.event.track/8)*25)*(r.gates+1));
   if(kind==='raid'){
-    const bend=Drive.curve(s.d+45);
+    const bend=Math.abs(s.x)>8.5?-s.x:Drive.curve(s.d+45);
     const direction=Math.abs(bend)<.0015?'↑':bend>0?'↗':'↖';
-    return `${round+1}/3 · ${direction} Baliza ${r.gates+1} · ${Drive.surface(s.d,'raid')} · ${Math.ceil(beacon-s.d)} m`;
+    return `${round+1}/3 · ${direction} Baliza ${r.gates+1} · ${Drive.surface(s.d,'raid',s.x)} · ${Math.ceil(beacon-s.d)} m`;
   }
   const line={time:`${s.time.toFixed(1)} / ${r.target.time} s`,drift:`${Math.floor(r.drift)} / ${r.target.drift} · ×${Math.min(3,1+r.combo*.5).toFixed(1)}`,
     stunts:`${r.jumps}/${r.target.stunts} saltos · ${r.air.toFixed(1)} s`,speed:`${Math.round(r.top)} / ${r.target.speed} km/h · ${r.radars.length}/3`,

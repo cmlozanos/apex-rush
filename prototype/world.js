@@ -175,11 +175,11 @@ export function world(scene,index=0,drag=false,series){
   function desertStage(d,side,band,at,size){
     const surface=Drive.surface(d+2.5,series,side*3);
     const [sand,,rut]=desert[surface];
-    band(6.6,0,12,-.15,sand);band(12,-.15,31,-1.8,0xe6a75e);
-    band(31,-1.8,52,-24,0xc98c52);
+    band(6.6,0,11,0,0xca9253);band(11,0,31,0,sand);
+    band(31,0,35,3,0xe6a75e);band(35,3,52,-24,0xc98c52);
     if((d+(side>0?30:0))%60===0){
       const h=(surface==='dunas'?10:3)+size*10;
-      const centre=58+size*18;
+      const centre=77+size*18;
       profile(at(centre),9,[[-32,43],[-3,41,0xda8c45,0xb86c38],
         [h*.46,22,0xffc879,0xde9148],[h,0,0xffdc93,0xf0ab5d,side*12]],size);
     }
@@ -194,13 +194,13 @@ export function world(scene,index=0,drag=false,series){
       tri(p(0,5,-.08),p(side*1.7,4.4,.76),p(0,3.7,-.08),rail);
     }
     if(surface==='roca'&&d%10===0){
-      profile(at(14+size*5),5,[[-3,4],[2+size*4,2.5,0x996047,0x704033],[4+size*4,0,0xd38c58,0xba7246]],size);
+      profile(at(Math.abs(Drive.rockX(d,side))||17),8,[[-3,2.5],[2+size*4,2.5,0x996047,0x704033],[4+size*4,0,0xd38c58,0xba7246]],size);
     }
     target=detail;
     const stones=surface==='grava'?3:d%15===0?1:0;
     for(let i=0;i<stones;i++){
       const r=.2+.35*Math.abs(Math.sin(d+i));
-      const rock=at(8+size*3+i);
+      const rock=at(32+size*3+i);
       profile((x,y,z)=>rock(x,y,z+2*Math.sin(i*5+d)),4,
         [[-.6,r],[r*.32,r*.8,rut,0x976048],[r*.6,0,0xeabd88,rut]],i);
     }
@@ -209,8 +209,8 @@ export function world(scene,index=0,drag=false,series){
   function circuit(d,side,band,at){
     const pits=side>0&&(d<180||d>=length-160);
     const stands=side<0&&((d+40)%(450+variant*50)<185||d>=length-160);
-    band(6.6,0,10,0,0x238e86);band(10,0,10.3,0,rail);
-    band(10.3,0,15,0,pits?0x757e86:0xc9b693);
+    band(6.6,0,8.5,0,0x238e86);band(8.5,0,10,0,0x71a55b);band(10,0,10.3,0,rail);
+    band(10.3,0,15,0,0xc9b693);
     band(15,0,15,1,0xcdd6da);band(15,1,15,1.2,kerb);
     band(15,0,44,-2,0x71a55b);band(44,-2,54,-25,0x487948);
     if(pits){

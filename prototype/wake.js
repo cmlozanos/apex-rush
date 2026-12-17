@@ -40,3 +40,95 @@ export function wake(scene){
     points.needsUpdate=true;geometry.setDrawRange(0,n);
   };
 }
+
+// Keep rear tyre contacts in world space so the tracks follow the actual turn.
+export function sand(scene){
+  const history=[],capacity=96;
+  function batch(count,material,Type){
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage));
+    g.setAttribute('effect',new T.BufferAttribute(new Float32Array(count*2),2).setUsage(T.DynamicDrawUsage));
+    const mesh=new Type(g,material);
+    mesh.frustumCulled=false;scene.add(mesh);
+    return mesh;
+  }
+  const tracks=batch(capacity*12,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,side:T.DoubleSide,
+    vertexShader:`attribute vec2 effect; varying float alpha;
+      void main(){alpha=effect.x;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying float alpha;
+      void main(){gl_FragColor=vec4(.14,.055,.018,alpha);
+        #include <colorspace_fragment>
+      }`
+  }),T.Mesh);
+  const spray=batch(capacity*10,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{height:{value:1}},
+    vertexShader:`attribute vec2 effect;uniform float height;varying vec2 fx;
+      void main(){vec4 p=modelViewMatrix*vec4(position,1.);fx=effect;
+        gl_PointSize=max(1.,effect.y*height*projectionMatrix[1][1]*.5/max(.1,-p.z));
+        gl_Position=projectionMatrix*p;}`,
+    fragmentShader:`varying vec2 fx;
+      void main(){float r=length(gl_PointCoord*2.-1.);
+        float a=1.-smoothstep(fx.y>.1?0.:.72,1.,r);
+        vec3 tint=fx.y>.1?vec3(1.,.63,.31):vec3(.57,.26,.07);
+        gl_FragColor=vec4(tint,fx.x*a);
+        #include <colorspace_fragment>
+      }`
+  }),T.Points);
+  function vertex(mesh,i,p,alpha,size=0){
+    const {position,effect}=mesh.geometry.attributes;
+    position.setXYZ(i,p.x,p.y,p.z);effect.setXY(i,alpha,size);
+  }
+  function finish(mesh,n){
+    mesh.visible=n>0;
+    mesh.geometry.setDrawRange(0,n);
+    const {position,effect}=mesh.geometry.attributes;
+    position.needsUpdate=effect.needsUpdate=true;
+  }
+  let run,broken=true;
+  const v=new T.Vector3();
+  return (s,{axle,trackHalf},heading,level,active,motion,height)=>{
+    if(!active||run!==s){history.length=0;broken=true;run=active?s:null;}
+    tracks.visible=spray.visible=false;
+    if(!active)return;
+    const last=history.at(-1),speed=Math.min(1,Math.abs(s.v)/65);
+    if(s.flight||speed<.02)broken=true;
+    else if(!last||Math.abs(s.d-last.d)>.22){
+      const soil=Drive.surface(s.d,s.series,s.x);
+      const strength=speed*(soil==='roca'?.18:soil==='grava'?.55:1);
+      const sin=Math.sin(heading),cos=Math.cos(heading);
+      const tyres=[-1,1].map(side=>{
+        const d=s.d-axle*cos-side*trackHalf*sin,x=s.x-axle*sin+side*trackHalf*cos;
+        const y=Drive.ramp(d,x)+.045,width=.09+.06*speed;
+        return [point(d,x-width,y),point(d,x+width,y)];
+      });
+      history.push({d:s.d,time:s.time,tyres,strength,broken});broken=false;
+      if(history.length>capacity)history.shift();
+    }
+    let marks=0,dots=0;
+    spray.material.uniforms.height.value=height;
+    for(let i=0;i<history.length;i++){
+      const h=history[i],age=s.time-h.time,fade=1-Math.abs(s.d-h.d)/16;
+      if(fade<=0)continue;
+      for(let j=0;j<2;j++){
+        const [a,b]=h.tyres[j];
+        if(i&&!h.broken){
+          const [c,d]=history[i-1].tyres[j];
+          for(const p of [c,d,a,a,d,b])vertex(tracks,marks++,p,(.14+.46*h.strength)*fade);
+        }
+        if(!motion||age>.55)continue;
+        const side=2*j-1,force=h.strength;
+        for(let k=0;k<=level+1;k++){
+          const seed=Math.sin(h.d*37+k*13+j),dust=k===0;
+          const rise=dust?.18+age*(1+force):age*(2+force*5+seed*2-16*age);
+          if(rise<0)continue;
+          v.subVectors(b,a).normalize().multiplyScalar(side*age*(1+force*4+seed)+.5*a.distanceTo(b)).add(a);
+          v.y+=rise;
+          const alpha=force*(1-age/.55)*(dust?.32:.95);
+          vertex(spray,dots++,v,alpha,dust?.32+age*5+force*.45:.035+.023*seed);
+        }
+      }
+    }
+    finish(tracks,marks);finish(spray,dots);
+  };
+}
