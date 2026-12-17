@@ -8,15 +8,29 @@
 <canvas id="view" tabindex="-1" aria-label="Costa Esmeralda en 3D"></canvas>
 <header><button id="pause" hidden aria-label="Pausar">Ⅱ</button><div data-family-slot></div></header>
 <main id="menu">
-  <small>COSTA ESMERALDA　 /　 2,4 KM</small>
-  <h1>APEX <i>RUSH</i></h1>
-  <p id="summary">Elige cómo conducir</p>
-  <div><button id="auto">Con ayuda ▸</button> <button id="manual">Manual ▸</button><button id="resume" hidden>Continuar ▸</button></div>
+  <section id="lobby">
+    <h1>APEX <i>RUSH</i></h1>
+    <p id="summary" role="status"></p>
+    <div id="picks">
+      <button id="garage"><small>Garaje</small><strong id="model"></strong> ›</button>
+      <button id="tracks"><small>Circuitos</small><strong id="course"></strong> ›</button>
+    </div>
+    <div id="modes"><button id="auto">Con ayuda ▸</button><button id="manual">Manual ▸</button></div>
+    <button id="resume" hidden>Continuar ▸</button>
+  </section>
+  <section id="picker" hidden>
+    <small id="counter"></small>
+    <div id="carousel"><button id="prev" aria-label="Anterior">‹</button><h2 id="name" aria-live="polite"></h2><button id="next" aria-label="Siguiente">›</button></div>
+    <p id="category"></p>
+    <div id="meters"></div><div id="paints" role="group" aria-label="Pintura"></div>
+    <button id="select">Elegir ✓</button>
+  </section>
 </main>
+<div id="rotate" hidden><button aria-label="Girar a la izquierda">↶</button><button aria-label="Girar a la derecha">↷</button></div>
 <section id="race" hidden>
   <div id="stats"><strong id="rank"></strong> <span id="speed"></span></div>
   <div id="route"><div></div></div><div id="cue"></div>
-  <div id="pad"><button data-key="left" aria-label="Izquierda">◀</button><button data-key="right" aria-label="Derecha">▶</button><button data-key="brake">Freno</button><button data-key="nitro">Nitro</button></div>
+  <div id="pad"><button data-key="left" aria-label="Izquierda">◀</button><button data-key="right" aria-label="Derecha">▶</button><button data-key="brake">Freno</button><button data-key="gas" hidden>Gas</button><button data-key="nitro">Nitro</button></div>
 </section>
 <aside id="error" hidden>Este navegador no ha podido iniciar el circuito 3D. <a href="../">Abrir la carrera clásica</a></aside>
 <script src="../learning-profile.js"></script><script src="../reading-words.js"></script><script src="../learning-gate.js"></script>

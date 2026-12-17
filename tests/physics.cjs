@@ -77,7 +77,7 @@ assert.ok(manual.x > 1);
 manual.nitro = 0;
 ticks(manual, 10, { left: true, brake: true });
 assert.ok(manual.drift && manual.yaw < 0 && manual.nitro > 0);
-ticks(manual, 150, { brake: true });
+for (let i = 0; i < 150 && manual.v > 0; i++) ticks(manual, 1, { brake: true });
 assert.equal(manual.v, 0);
 
 const wall = Drive.create(true);
@@ -101,8 +101,8 @@ for (const scenario of ['hit', 'air', 'split']) {
   } else assert.ok(s.crash === 0 && s.v >= 47 && r.v < 21);
 }
 
-function race(assisted, controls) {
-  const s = Drive.create(assisted);
+function race(assisted, controls, model = 0) {
+  const s = Drive.create(assisted, model);
   assert.equal(s.rank, 6);
   assert.equal(s.rivals.length, 5);
   for (let frame = 0; frame < 5400 && !s.finished; frame++) {
@@ -118,10 +118,10 @@ function race(assisted, controls) {
   assert.deepEqual(s, snapshot);
   return s;
 }
-for (const assisted of [false, true]) assert.ok(race(assisted, () => ({})).rank > 1);
+for (const assisted of [false, true]) assert.ok(race(assisted, () => ({ gas: true })).rank > 1);
 
-function rolling(d, x = 0) {
-  const s = Drive.create(true);
+function rolling(d, x = 0, assisted = true, model = 0) {
+  const s = Drive.create(assisted, model);
   Object.assign(s, { d, x, v: 48, nitro: 0 });
   return s;
 }
@@ -145,7 +145,7 @@ for (const side of [-1, 1]) {
 }
 
 const brake = { brake: true }, nitro = { nitro: true };
-const spin = rolling(200);
+const spin = rolling(200, 0, false);
 ticks(spin, 1, brake);
 ticks(spin, 7);
 ticks(spin, 24, brake);
@@ -153,7 +153,7 @@ assert.ok(Math.abs(spin.spin - Math.PI) < 0.01 && spin.nitro === 0);
 ticks(spin, 60, brake);
 assert.equal(spin.spin, 0);
 assert.equal(spin.nitro, 0.35);
-const held = rolling(200);
+const held = rolling(200, 0, false);
 ticks(held, 60, brake);
 assert.equal(held.nitro, 0);
 assert.equal(held.spin, 0);
@@ -190,7 +190,7 @@ for (const second of [null, 10, 36]) {
   console.log(`Initial nitro (second tap: ${second}): #${s.rank}, ${s.time.toFixed(2)} s`);
 }
 // Follow the lane with button presses only, anticipating residual steering.
-for (const assisted of [true, false]) {
+function win(assisted, model) {
   let jumps = 0, airborne = false;
   const winner = race(assisted, s => {
     if (s.flight && !airborne) jumps++;
@@ -203,11 +203,112 @@ for (const assisted of [true, false]) {
     if (s.d > 1515 && s.d < 1581) lane = -3;
     const error = lane - s.x - s.yaw * s.v / 7;
     return {
-      right: error > 0.15, left: error < -0.15,
+      gas: true, right: error > 0.15, left: error < -0.15,
       nitro: s.syncWindow || (!s.boost && s.nitro > 0.3)
     };
-  });
+  }, model);
   assert.equal(jumps, 2);
   assert.equal(winner.rank, 1);
-  console.log(`${assisted ? 'Assisted' : 'Manual'} + both ramps + perfect nitro: #${winner.rank}, ${winner.time.toFixed(2)} s`);
+  return winner.time;
 }
+
+const names = ['Brisa GT', 'Fuego RS', 'Rayo X', 'Tornado', 'Avispa', 'Pantera',
+  'Tiburón', 'Dragón', 'Titán', 'Volcán', 'Fantasma', 'Cometa'];
+assert.deepEqual(Drive.cars.map(c => c.name), names);
+assert.equal(Drive.create(true).model, 0);
+for (const car of Drive.cars) {
+  assert.ok(Number.isInteger(car.color) && car.color >= 0 && car.color <= 0xffffff);
+  for (const key of ['speed', 'accel', 'grip', 'drift', 'nitro', 'strength', 'jump']) {
+    assert.ok(Number.isFinite(car[key]) && car[key] >= 0 && car[key] <= 100);
+  }
+}
+for (const bad of [-1, 1.5, NaN, Infinity, '2', null]) {
+  assert.throws(() => Drive.setTrack(bad), RangeError);
+  assert.throws(() => Drive.create(false, bad), RangeError);
+}
+assert.throws(() => Drive.create(false, 12), RangeError);
+assert.throws(() => Drive.setTrack(8), RangeError);
+assert.equal(Drive.curve(0), -0.7 * (Math.PI / 400));
+
+const parked = Drive.create(false);
+ticks(parked, 90, nitro);
+assert.equal(parked.v, 0);
+assert.equal(parked.nitro, 1);
+ticks(parked, 60, brake);
+assert.equal(parked.d, 0);
+ticks(parked, 60, { gas: true });
+const moving = parked.v;
+ticks(parked, 30);
+assert.ok(parked.v > 0 && parked.v < moving);
+const stoppedAt = manual.d;
+ticks(manual, 60, brake);
+assert.ok(manual.v < 0 && manual.d < stoppedAt);
+ticks(manual, 120, { gas: true });
+assert.ok(manual.v > 0 && manual.d > stoppedAt);
+const reversing = rolling(1, 0, false);
+reversing.v = 0;
+ticks(reversing, 120, brake);
+assert.equal(reversing.d, 0);
+assert.equal(reversing.v, 0);
+
+for (const d of [400, 800]) {
+  const guided = rolling(d);
+  ticks(guided, 12, brake);
+  assert.ok(guided.drift && guided.nitro > 0 && guided.yaw * Drive.curve(d) > 0);
+  const unguided = rolling(d, 0, false);
+  ticks(unguided, 12, brake);
+  assert.ok(!unguided.drift && unguided.nitro === 0);
+}
+const straight = rolling(200);
+ticks(straight, 12, brake);
+assert.ok(!straight.drift && straight.v < 48);
+const slow = Drive.create(true);
+ticks(slow, 120, brake);
+assert.ok(!slow.drift && slow.v === 0);
+
+// Compare the same manoeuvre across models, not just the catalogue values.
+function probe(model, count, input, initial = {}) {
+  const s = Object.assign(rolling(200, 0, true, model), initial);
+  ticks(s, count, input);
+  return s;
+}
+assert.ok(probe(1, 30, {}, { v: 0 }).v > probe(0, 30, {}, { v: 0 }).v);
+assert.ok(probe(2, 30, {}).v > probe(0, 30, {}).v);
+assert.ok(probe(3, 5, { right: true }).yaw > probe(0, 5, { right: true }).yaw);
+assert.ok(probe(7, 10, { right: true, brake: true }).nitro > probe(0, 10, { right: true, brake: true }).nitro);
+assert.ok(probe(6, 60, nitro, { nitro: 1 }).v > probe(0, 60, nitro, { nitro: 1 }).v);
+const wallStart = { x: 5.49, yaw: 0.2 };
+assert.ok(probe(8, 1, { right: true }, wallStart).v > probe(0, 1, { right: true }, wallStart).v);
+const lip = { d: 429.9, x: 3, air: Drive.ramp(429.9, 3) };
+assert.ok(probe(9, 15, {}, lip).air > probe(0, 15, {}, lip).air);
+assert.ok(probe(0, 10, {}).rivals[0].v > probe(1, 10, {}).rivals[0].v);
+
+const curves = new Set(), heights = new Set();
+for (let track = 0; track < 8; track++) {
+  Drive.setTrack(track);
+  curves.add(Drive.curve(137));
+  heights.add(Drive.height(137));
+  let angle = 0;
+  for (let d = 0; d < 2400; d++) {
+    const k = Drive.curve(d);
+    angle += k;
+    assert.ok(Math.abs(k) <= 0.012 && Math.abs(angle) < 0.73);
+    assert.ok(Drive.height(d) > -14 && Math.abs(Drive.height(d + 1) - Drive.height(d)) < 0.15);
+  }
+  assert.ok(Math.abs(angle) < 0.01);
+  const times = [];
+  for (let model = 0; model < 12; model++) {
+    const grid = Drive.create(true, model);
+    assert.equal(grid.model, model);
+    const ids = [model, ...grid.rivals.map(r => r.model)];
+    assert.ok(ids.every(id => Number.isInteger(id) && Drive.cars[id]));
+    assert.equal(new Set(ids).size, 6);
+    for (const assisted of [true, false]) times.push(win(assisted, model));
+    const initial = race(true, (s, i) => ({ nitro: i === 0 || s.syncWindow }), model);
+    assert.ok(initial.rank > 1, `Initial perfect nitro won: track ${track}, model ${model}`);
+  }
+  console.log(`Track ${track}: 24 wins, 12 initial-only losses, ${Math.min(...times).toFixed(2)}–${Math.max(...times).toFixed(2)} s`);
+}
+assert.equal(curves.size, 8);
+assert.equal(heights.size, 8);
+Drive.setTrack(0);

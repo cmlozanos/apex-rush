@@ -17,7 +17,8 @@ const assert=require('node:assert/strict');
     await p.goto(url);await unlock();
     console.log(browser.version(),'unlocked');
     const shot=async name=>{if(process.env.SNAP)await p.screenshot({path:`${process.env.SNAP}/${name}.png`});};
-    await p.tap('#auto');
+    await p.tap('#manual');
+    await p.keyboard.down('ArrowUp');
     const cdp=await context.newCDPSession(p);
     const points=[];
     for(const key of ['right','brake']){
@@ -28,10 +29,15 @@ const assert=require('node:assert/strict');
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points});
     await p.waitForFunction(()=>document.querySelector('#cue').textContent.includes('Derrape'));
     await shot('drift');await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
-    assert.equal(await p.locator('.down').count(),0);
+    assert.equal(await p.locator('.down:not([data-key=gas])').count(),0);
+    assert.equal(await p.locator('[data-key=gas].down').count(),1);
+    await p.keyboard.up('ArrowUp');await p.tap('#home');await p.tap('#auto');
     const waitD=d=>p.waitForFunction(d=>parseFloat(document.querySelector('#route div').style.transform.split('(')[1])*2400>d,d,{timeout:36000});
     for(const [d,key,word] of [[391,'ArrowRight','Salto'],[1539,'ArrowLeft','Tirabuzón']]){
-      await waitD(d);await p.keyboard.down(key);await waitD(d+18);await p.keyboard.up(key);
+      await waitD(d);const dx=key==='ArrowRight'?110:-110;
+      for(const [type,x] of [['touchStart',500],['touchMove',500+dx],['touchEnd',0]]){
+        await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:300}]:[]});
+      }
       await p.waitForFunction(word=>document.querySelector('#cue').textContent.includes(word),word,{timeout:2500});
       await p.waitForTimeout(620);await shot('jump'+d);console.log(word,'OK');
     }

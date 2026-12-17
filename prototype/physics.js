@@ -6,14 +6,34 @@
     return branch * 16 * Math.sin(Math.PI * (d - 800) / 400) ** 2;
   }
 
-  // Derivative of the road heading, in radians per metre.
+  // Signed turns per lap, heading amplitude, secondary turns, hill amplitudes and frequencies.
+  const tracks = [
+    [-3, 0.70, 0, 8, 3, 2, 8],   // Costa
+    [5, 0.53, 8, 3, 4, 1, 10],   // Neon City
+    [-4, 0.56, 7, 9, 2, 3, 7],   // Red Canyon
+    [3, 0.54, 9, 11, 3, 2, 9],   // Frozen Peaks
+    [-5, 0.55, 10, 7, 5, 3, 6],  // Volcano Island
+    [4, 0.57, 11, 6, 4, 2, 11],  // Jungle Rush
+    [-2, 0.58, 6, 10, 4, 2, 7],  // Sky Circuit
+    [2, 0.55, 5, 5, 2, 3, 5]     // Galaxy Speedway
+  ];
+  let track = tracks[0];
+
+  function setTrack(index) {
+    if (!Number.isInteger(index) || !tracks[index]) throw new RangeError('Invalid track');
+    track = tracks[index];
+  }
+
+  // Differentiate a bounded heading so the integrated road never spirals.
   function curve(d) {
-    const phase = Math.PI / 400;
-    return -0.7 * phase * Math.cos(phase * d);
+    const k = track[0] * Math.PI / 1200;
+    const k2 = track[2] * Math.PI / 1200;
+    return track[1] * k * Math.cos(k * d) + 0.12 * k2 * Math.cos(k2 * d);
   }
 
   function height(d) {
-    return 8 * Math.sin(d * Math.PI / 400) + 2 * Math.sin(d * Math.PI / 150);
+    return track[3] * Math.sin(d * Math.PI / (1200 / track[4])) +
+      track[5] * Math.sin(d * Math.PI / (1200 / track[6]));
   }
 
   function ramp(d, x) {
@@ -23,20 +43,43 @@
   }
 
   const finish = 2400;
-  const paces = [42, 44, 46, 48, 52.5];
+  const paces = [42, 44, 46, 48, 54];
 
   const extraSpeed = [0, 14, 22, 26, 32];
   const drain = [0, 0.25, 0.25, 0.33, 0.4];
   const tau = 2 * Math.PI;
 
-  function create(assisted) {
+  function car(name, color, speed, accel, grip, drift, nitro, strength, jump) {
+    return { name, color, speed, accel, grip, drift, nitro, strength, jump };
+  }
+
+  const cars = [
+    car('Brisa GT', 0x15cdda, 75, 75, 75, 75, 75, 75, 75),
+    car('Fuego RS', 0xf44225, 73, 99, 72, 78, 72, 65, 69),
+    car('Rayo X', 0xffc400, 100, 66, 69, 60, 70, 58, 65),
+    car('Tornado', 0x2855ef, 80, 74, 100, 54, 69, 68, 67),
+    car('Avispa', 0xb6ed32, 66, 91, 89, 83, 76, 50, 82),
+    car('Pantera', 0x532585, 90, 80, 55, 86, 65, 94, 58),
+    car('Tiburón', 0x398cf7, 77, 71, 79, 67, 100, 70, 74),
+    car('Dragón', 0xe63374, 76, 73, 65, 100, 83, 71, 77),
+    car('Titán', 0x598246, 62, 65, 82, 63, 73, 100, 92),
+    car('Volcán', 0xff8124, 65, 84, 72, 90, 74, 82, 100),
+    car('Fantasma', 0xd5e9ff, 79, 96, 84, 61, 88, 61, 63),
+    car('Cometa', 0xff3070, 95, 78, 97, 46, 60, 45, 50)
+  ];
+
+  function create(assisted, model = 0) {
+    if (!Number.isInteger(model) || !cars[model]) throw new RangeError('Invalid model');
     return {
-      assisted, d: 0, x: 0, v: 0, yaw: 0, roll: 0, spin: 0, air: 0,
+      assisted, model, d: 0, x: 0, v: 0, yaw: 0, roll: 0, spin: 0, air: 0,
       drift: false, nitro: 1, boost: 0, rank: 6, time: 0, finished: false,
       crash: 0, branch: 0, vertical: 0,
       syncWindow: false, nitroDown: false, brakeDown: false, fullTap: false,
       boostTicks: 0, brakeAge: 1, spinTime: 0, flight: 0, barrel: false,
-      rivals: paces.map((_, i) => ({ d: 9 * (i + 1), x: i % 2 ? 3 : -3, v: 0, branch: 0 }))
+      rivals: paces.map((_, i) => ({
+        model: (model + i + 1) % cars.length,
+        d: 9 * (i + 1), x: i % 2 ? 3 : -3, v: 0, branch: 0
+      }))
     };
   }
 
@@ -50,7 +93,7 @@
   }
 
   function advance(car, distance) {
-    car.d += distance;
+    car.d = Math.max(0, car.d + distance);
     if (car.d >= 800 && car.d < 1200) {
       if (!car.branch) car.branch = car.x < 0 ? -1 : 1;
     } else car.branch = 0;
@@ -61,7 +104,7 @@
     const lip = previous <= 430 && s.d > 430 ? 430 : previous <= 1580 && s.d > 1580 ? 1580 : 0;
     if (lip && ramp(lip, s.x) && s.air === ramp(previous, oldX)) {
       s.air = ramp(lip, s.x);
-      s.vertical = s.v * s.air / 30;
+      s.vertical = s.v * s.air / 30 * (1 + (cars[s.model].jump - 75) / 100);
       s.flight = (s.vertical + Math.sqrt(s.vertical ** 2 + 2 * 9.81 * s.air)) / 9.81;
       s.barrel = lip === 1580;
       if (s.barrel) s.roll = 0;
@@ -87,8 +130,11 @@
   function steer(s, turn, dt) {
     const bend = curve(s.d) * s.v;
     const centering = s.assisted && !turn ? -s.x * 0.055 : 0;
-    const target = turn * (s.drift ? 0.33 : 0.2) + centering;
-    s.yaw += ((target - s.yaw) * 7 - (s.assisted ? 0 : bend)) * dt;
+    const stats = cars[s.model];
+    const guide = s.drift && !turn ? bend * 0.34 : 0;
+    const target = turn * (s.drift ? 0.33 + (stats.drift - 75) * 0.003 : 0.2) + centering + guide;
+    const response = 7 + (stats.grip - 75) * 0.06;
+    s.yaw += ((target - s.yaw) * response - (s.assisted ? 0 : bend)) * dt;
     if (!s.barrel) s.roll += ((bend - s.yaw * 3) * 0.16 - s.roll) * 6 * dt;
     s.x += Math.sin(s.yaw) * s.v * dt;
     if (Math.abs(s.x) > 5.5) {
@@ -96,10 +142,10 @@
       s.x = side * 5.5;
       if (Math.abs(s.yaw) > 0.12 && s.v > 25) {
         s.crash = 0.75;
-        s.v *= 0.45;
+        s.v *= 0.45 + (stats.strength - 75) * 0.005;
         s.drift = false;
       }
-      s.yaw = -side * 0.06;
+      s.yaw = -side * Math.sign(s.v) * 0.06;
     }
   }
 
@@ -111,8 +157,11 @@
     const rear = gap >= 0 ? a : b;
     const front = rear === a ? b : a;
     const impact = Math.max(0, rear.v - front.v);
-    rear.v -= impact * 0.65;
-    front.v += impact * 0.65;
+    const rearMass = cars[rear.model].strength;
+    const frontMass = cars[front.model].strength;
+    const impulse = 1.3 * impact / (rearMass + frontMass);
+    rear.v -= impulse * frontMass;
+    front.v += impulse * rearMass;
     const push = (dx < 0 ? -1 : 1) * (2 - Math.abs(dx));
     const old = a.x;
     a.x = clamp(old - push / 2, -5.5, 5.5);
@@ -127,9 +176,11 @@
 
   function opponents(s, dt) {
     s.rivals.forEach((r, i) => {
+      const stats = cars[r.model];
       const lane = (i % 2 ? 3 : -3) + curve(r.d + 20) * 110;
-      r.x += (lane - r.x) * 2 * dt;
-      r.v += clamp(paces[i] + routeSpeed(r) - r.v, -12 * dt, 10 * dt);
+      r.x += (lane - r.x) * (0.5 + stats.grip / 50) * dt;
+      const pace = paces[i] + (stats.speed - 75) * 0.012 + routeSpeed(r) - 400 * Math.abs(curve(r.d));
+      r.v += clamp(pace - r.v, -12 * dt, (8.5 + stats.accel / 50) * dt);
       advance(r, r.v * dt);
     });
     s.rank = 1;
@@ -161,7 +212,7 @@
       if (!s.spinTime) s.nitro = Math.min(1, s.nitro + 0.35);
     }
 
-    if (input.brake) s.boost = 0;
+    if (input.brake || (!s.assisted && (!input.gas || s.v < 0))) s.boost = 0;
     else if (nitroTap && s.nitro > 0) {
       if (!s.boost) {
         s.boost = 1;
@@ -193,15 +244,32 @@
       s.yaw *= 1 - 6 * dt;
       s.roll *= 1 - 6 * dt;
     } else {
-      s.drift = !s.spinTime && !!input.brake && !!turn && s.v > 17 && s.air === 0;
-      if (s.drift) s.nitro = Math.min(1, s.nitro + 0.25 * dt);
-      const cruise = 50 - 400 * Math.abs(curve(s.d)) + routeSpeed(s);
-      const target = input.brake && !s.spinTime ? (s.drift ? 34 : 0) : cruise + extraSpeed[s.boost];
-      s.v += clamp(target - s.v, -24 * dt, (s.boost ? 26 : 12) * dt);
+      const stats = cars[s.model];
+      const bend = Math.abs(curve(s.d));
+      const guided = s.assisted && bend > 0.0023;
+      s.drift = !s.spinTime && !!input.brake && (!!turn || guided) && s.v > 17 && s.air === 0;
+      if (s.drift) s.nitro = Math.min(1, s.nitro + stats.drift / 300 * dt);
+      const cruise = 50 + (stats.speed - 75) * 0.035 - 400 * bend * (1 + (75 - stats.grip) / 150) + routeSpeed(s);
+      let target = cruise + extraSpeed[s.boost] * (1 + (stats.nitro - 75) / 100);
+      let acceleration = (s.boost ? 26 : 12) + (stats.accel - 75) * 0.1;
+      let braking = 24;
+      if (input.brake && !s.spinTime) {
+        if (s.drift) target = s.assisted ? 34 : Math.min(34, s.v - 6 * dt);
+        else if (s.assisted || s.v > 0 || s.d === 0) target = 0;
+        else {
+          target = -10;
+          braking = 6;
+        }
+      } else if (!s.assisted && !input.gas) {
+        target = 0;
+        acceleration = braking = 4;
+      }
+      s.v += clamp(target - s.v, -braking * dt, acceleration * dt);
       steer(s, turn, dt);
     }
     advance(s, s.v * Math.cos(s.yaw) * dt);
     s.d = Math.min(finish, s.d);
+    if (!s.d && s.v < 0) s.v = 0;
     suspension(s, previous, oldX, dt);
     opponents(s, dt);
     s.time += dt;
@@ -216,7 +284,7 @@
     }
   }
 
-  const Drive = { create, step, offset, curve, height, ramp };
+  const Drive = { cars, setTrack, create, step, offset, curve, height, ramp };
   if (typeof window !== 'undefined') window.Drive = Drive;
   if (typeof module !== 'undefined' && module.exports) module.exports = Drive;
 })();

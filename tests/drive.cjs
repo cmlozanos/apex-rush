@@ -41,7 +41,7 @@ const assert=require('node:assert/strict');
     await p.waitForFunction(()=>document.querySelector('#cue').textContent==='Desvío');await shot('fork');
     await p.waitForSelector('#summary:text("Meta")',{timeout:65000});
     console.log(await p.textContent('#summary'));assert.equal(await p.textContent('#points'),'10');
-    await p.tap('#manual');await p.waitForTimeout(2200);
+    await p.tap('#manual');await p.keyboard.down('ArrowUp');await p.waitForTimeout(2200);await p.keyboard.up('ArrowUp');
     await p.keyboard.press('ArrowDown');await p.waitForTimeout(110);await p.keyboard.press('ArrowDown');
     await p.waitForSelector('#cue:text("360")');await p.tap('#home');await p.waitForSelector('#auto');
     assert.deepEqual(errors,[]);console.log('PASS offline + nitro + adults + finish + manual + 360');
