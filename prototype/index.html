@@ -7,6 +7,9 @@
 </head><body>
 <canvas id="view" tabindex="-1" aria-label="Costa Esmeralda en 3D"></canvas>
 <header><button id="pause" hidden aria-label="Pausar">Ⅱ</button><div data-family-slot></div></header>
+<label data-family-setting id="graphics">Calidad gráfica
+  <select id="quality"><option value="auto">Adaptativa</option><option value="0">Ligero</option><option value="1">Equilibrado</option><option value="2">Alto</option><option value="3">Ultra</option></select>
+</label>
 <main id="menu">
   <section id="lobby">
     <h1>APEX <i>RUSH</i></h1>
@@ -29,7 +32,7 @@
 <div id="rotate" hidden><button aria-label="Girar a la izquierda">↶</button><button aria-label="Girar a la derecha">↷</button></div>
 <section id="race" hidden>
   <div id="stats"><strong id="rank"></strong> <span id="speed"></span></div>
-  <div id="route"><div></div></div><div id="cue"></div>
+  <div id="route"><div></div></div><div id="cue"></div><div id="draft" hidden>¡Rebufo!</div>
   <div id="pad">
     <button id="wheel" data-key="steer" role="slider" aria-label="Volante" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" hidden>
       <svg viewBox="0 0 160 160" aria-hidden="true">

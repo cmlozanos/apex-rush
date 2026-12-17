@@ -18,10 +18,12 @@ compare:
 .PHONY: check-3d browser-3d
 check-3d:
 	node tests/physics.cjs
+	node --experimental-default-type=module tests/geometry.mjs
 	@for f in prototype/*.js; do node --input-type=module --check < "$$f" || exit 1; done
 browser-3d:
 	node tests/drive.cjs
 	node tests/stunts.cjs
+	node tests/graphics.cjs
 
 .PHONY: tablets
 tablets:

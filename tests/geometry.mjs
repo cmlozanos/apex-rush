@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import * as T from '../prototype/three.module.js';
+import {car} from '../prototype/car.js';
+import {world,point} from '../prototype/world.js';
+import {support,detail,suspension} from '../prototype/ride.js';
+import {quality} from '../prototype/quality.js';
+globalThis.window=globalThis;
+await import('../prototype/physics.js');
+let triangles=0;
+function inspect(root,label){
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+  root.traverse(({geometry:g})=>{
+    if(!g)return;
+    for(const attribute of Object.values(g.attributes))assert.ok(attribute.array.every(Number.isFinite),label);
+    const pos=g.attributes.position,indices=g.index?.array;
+    function read(p,i){return p.fromBufferAttribute(pos,indices?indices[i]:i);}
+    for(let i=0;i<(indices?.length??pos.count);i+=3){
+      read(a,i);read(b,i+1);read(c,i+2);
+      assert.ok(b.sub(a).cross(c.sub(a)).lengthSq()>1e-18,label+' triangle '+i/3);
+      triangles++;
+    }
+  });
+}
+for(let m=0;m<12;m++){
+  let previous=0;
+  for(let level=-1;level<=3;level++){
+    const body=car(T,Drive.cars[m].color,m,level);
+    body.userData.flames.visible=true;body.userData.setBrake(true);
+    const start=triangles;inspect(body,`car ${m}/${level}`);
+    assert.ok(triangles-start>=previous);previous=triangles-start;
+    const {axle,trackHalf}=body.userData;
+    assert.ok(axle>1&&trackHalf>.5);
+    const r={d:1565,x:-3};
+    const pose=support(r,axle,trackHalf,0);
+    assert.ok(pose.bank<0&&Math.abs(Math.tan(pose.pitch)-(Drive.height(1565+axle)-Drive.height(1565-axle))/(2*axle)-Drive.ramp(1580,-3)/30)<.002);
+  }
+}
+console.log('60 vehicle meshes',triangles);
+for(let i=0;i<8;i++){
+  Drive.setTrack(i);
+  const root=new T.Group(),update=world(root,i);
+  inspect(root,'track '+i);
+  // Check for missing asphalt and overhead intrusions through both branches.
+  const ray=new T.Raycaster();ray.far=4;
+  for(let d=0;d<2400;d+=7){
+    for(const branch of d>=800&&d<1200?[-1,1]:[0])for(const x of [-3,0,3]){
+      const origin=point(d+.35,x,3+Drive.ramp(d+.35,x),branch);
+      ray.set(origin,new T.Vector3(0,-1,0));
+      const hit=ray.intersectObjects(root.children,false)[0];
+      assert.ok(hit&&Math.abs(hit.distance-3)<.08,`track ${i} d=${d} x=${x} hit=${hit?.distance}`);
+    }
+  }
+  for(let d=0;d<=2400;d+=25){
+    update(d,0);const low=root.children.filter(o=>o.visible).length;
+    update(d,3);assert.ok(root.children.filter(o=>o.visible).length>=low);
+  }
+}
+const ride=suspension(),ground={lift:0};
+ride({time:1,flight:1,air:2},ground);
+assert.ok(ride({time:1.1,flight:0,air:0},ground)<0);
+assert.ok(ride({time:1.25,flight:0,air:0},ground)>-.02);
+assert.equal(detail(5,3),3);assert.equal(detail(200,1),-1);
+const q=quality(()=>{});
+for(let i=0;i<60;i++)q.frame(50);
+assert.equal(q.level,0);
+for(let i=0;i<120;i++)q.frame(16);
+assert.equal(q.level,1);q.select('3');
+for(let i=0;i<120;i++)q.frame(60);
+assert.equal(q.level,3);
+console.log('8 tracks, total triangles checked:',triangles);

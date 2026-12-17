@@ -1,3 +1,6 @@
+import {edges} from './edges.js';
+import {support,suspension,detail} from './ride.js';
+import {wake} from './wake.js';
 import {controls} from './controls.js';
 import {preferences,display,save,tracks} from './selection.js';
 import {quality} from './quality.js';
@@ -18,19 +21,23 @@ function init(){
   const selection={...preferences(),track:0};
   let angle=0,drag=null;
   const adaptive=quality(sizeBuffer);
+  $('quality').onchange=e=>{adaptive.select(e.target.value);draw();};
   const renderer=new T.WebGLRenderer({canvas,context:gl});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.2,330);
   scene.fog=new T.Fog(0xffd4b0,85,310);
   const sky=new T.Mesh(new T.SphereGeometry(315,32,16),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{dark:{value:0},high:{value:new T.Color()},low:{value:new T.Color()}},
+    side:T.BackSide,depthWrite:false,uniforms:{offscreen:{value:false},dark:{value:0},high:{value:new T.Color()},low:{value:new T.Color()}},
     vertexShader:`varying vec3 v; void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec3 v;uniform float dark; uniform vec3 high,low;
+    fragmentShader:`varying vec3 v;uniform bool offscreen;uniform float dark; uniform vec3 high,low;
     void main(){vec3 n=normalize(v);float a=smoothstep(0.,.5,n.y);
     vec3 col=mix(low,high,a);
     col=mix(col,mix(vec3(.55,.29,.53),vec3(.05,.06,.22),a),dark);
     float d=distance(n,normalize(vec3(.26,.17,-1.)));
-    gl_FragColor=vec4(col+vec3(.3,.26,.12)*exp(-12.*d)+vec3(.5,.5,.38)*(1.-smoothstep(.089,.093,d)),1.);}`
+    gl_FragColor=vec4(col+vec3(.3,.26,.12)*exp(-12.*d)+vec3(.5,.5,.38)*(1.-smoothstep(.089,.093,d)),1.);if(offscreen)gl_FragColor.rgb=pow(gl_FragColor.rgb,vec3(2.2));}`
   }));
+  const render=edges(T,renderer);
+  const drawWake=wake(scene);
+  let scenery;
   const trackGroup=new T.Group(),vehicleGroup=new T.Group();
   scene.add(sky,trackGroup,vehicleGroup);
   let fleet=[],state,mode='menu',locked=true,frozen=false,last=0,frame,credit=0,run=0;
@@ -45,23 +52,36 @@ function init(){
   function loadTrack(){
     clear(trackGroup);
     Drive.setTrack(selection.track);
-    world(trackGroup,selection.track);
+    scenery=world(trackGroup,selection.track);
     const [name,,low,high]=tracks[selection.track];
     canvas.setAttribute('aria-label',name+' en 3D');document.title='Apex Rush 3D · '+name;
     sky.material.uniforms.low.value.setHex(low).convertLinearToSRGB();
     sky.material.uniforms.high.value.setHex(high).convertLinearToSRGB();
   }
   function vehicles(){
-    for(const {body} of fleet)body.userData.flames.visible=true;
+    for(const entry of fleet)for(const mesh of entry.variants.values())mesh.userData.flames.visible=true;
     clear(vehicleGroup);
     const grid=mode==='garage'?[state]:[state,...state.rivals];
     fleet=grid.map((r,i)=>{
       const model=i?r.model:selection.model;
-      const body=car(T,i?Drive.cars[model].color:selection.paint,model);
-      const shadow=new T.Mesh(new T.CircleGeometry(1,16),new T.MeshBasicMaterial({color:0x111224}));
-      shadow.geometry.rotateX(-Math.PI/2);shadow.scale.set(1.32,1,2.48);
-      vehicleGroup.add(body,shadow);return {body,shadow};
+      const shadow=new T.Mesh(new T.PlaneGeometry(2.65,4.95),new T.ShaderMaterial({
+        transparent:true,depthWrite:false,uniforms:{soft:{value:.3}},
+        vertexShader:`varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader:`varying vec2 v;uniform float soft;void main(){float a=1.-smoothstep(1.-soft,1.,length(v));gl_FragColor=vec4(.025,.03,.09,.8*a);}`
+      }));
+      shadow.geometry.rotateX(-Math.PI/2);vehicleGroup.add(shadow);
+      return {model,shadow,variants:new Map(),ride:suspension()};
     });
+  }
+  function vehicle(entry,level,player){
+    if(entry.level===level)return entry.body;
+    if(entry.body)entry.body.visible=false;
+    if(!entry.variants.has(level)){
+      const body=car(T,player?selection.paint:Drive.cars[entry.model].color,entry.model,level);
+      entry.variants.set(level,body);vehicleGroup.add(body);
+    }
+    entry.level=level;entry.body=entry.variants.get(level);
+    return entry.body;
   }
   const cockpit=controls(running,()=>show('pause'));
   let swipe=null;
@@ -73,21 +93,32 @@ function init(){
     const dark=FamilyV2.theme()==='dark';
     sky.material.uniforms.dark.value=dark?1:0;
     scene.fog.color.setHex(dark?0x8c4a87:tracks[selection.track][2]);
-    fleet.forEach(({body,shadow},i)=>{
-      const r=i?s.rivals[i-1]:s;
-      shadow.visible=body.visible=r.d>s.d-14&&r.d<s.d+260;
-      if(!body.visible)return;
-      const ground=Drive.ramp(r.d,r.x),air=i?ground:s.air;
+    const level=adaptive.level;
+    sky.material.uniforms.offscreen.value=level>=2;
+    scenery(s.d,level);
+    drawWake(s,level,motion&&mode==='race');
+    fleet.forEach((entry,i)=>{
+      const r=i?s.rivals[i-1]:s, distance=r.d-s.d;
+      const {shadow}=entry;
+      if(distance<=-14||distance>=260){
+        shadow.visible=false;if(entry.body)entry.body.visible=false;return;
+      }
+      const body=vehicle(entry,i?detail(distance,level,entry.level):level,!i);
+      body.visible=true;
       const p=point(r.d,r.x,0,r.branch),next=point(r.d+1,r.x,0,r.branch);
       const yaw=Math.atan2(next.x-p.x,p.z-next.z);
-      const pitch=Math.atan(next.y-p.y+(ground>0?1/12:0));
-      shadow.position.copy(p);shadow.position.y+=ground+.045;
-      shadow.rotation.set(pitch,-yaw,0,'YXZ');
-      body.position.copy(p);body.position.y+=air+.055;
-      // Rotate about the centre of the cockpit rather than the tyre contact patch.
-      if(!i&&s.barrel)body.position.y+=.66*(1-Math.cos(s.roll));
       const slide=!i&&s.drift?s.yaw*.8:0;
-      body.rotation.set(!i&&s.flight?s.vertical*.038:pitch,-yaw-(i?0:s.yaw+s.spin+slide)+(mode==='garage'?angle:0),i?0:s.roll,'YXZ');
+      const heading=i?0:s.yaw+s.spin+slide-(mode==='garage'?angle:0);
+      const ground=support(r,body.userData.axle,body.userData.trackHalf,heading);
+      shadow.visible=distance<60+level*20;
+      shadow.material.uniforms.soft.value=.18+level*.19;
+      shadow.position.copy(p);shadow.position.y+=ground.lift+.05;
+      shadow.rotation.set(ground.pitch,-yaw-heading,ground.bank,'YXZ');
+      body.position.copy(p);body.position.y+=(i?ground.lift:entry.ride(s,ground))+.055;
+      if(!i&&s.barrel)body.position.y+=.66*(1-Math.cos(s.roll));
+      const flying=!i&&s.flight;
+      body.rotation.set(flying?s.vertical*.038:ground.pitch,-yaw-heading,
+        (flying?0:ground.bank)+(i?0:s.roll),'YXZ');
       if(!i)body.userData.setBrake(cockpit.braking());
       body.userData.flames.visible=!i&&!!s.boost;
     });
@@ -102,7 +133,7 @@ function init(){
     camera.updateProjectionMatrix();camera.lookAt(target);
     if(!menu&&motion)camera.rotateZ(-Drive.curve(s.d)*s.v*.15-s.yaw*.1);
     sky.position.copy(camera.position);
-    renderer.render(scene,camera);
+    render(scene,camera,level);
     if(menu)return;
     const cue=s.crash?'¡Recuperando!':s.barrel?'¡Tirabuzón!':s.flight?'¡Salto!':s.spin?'360°':s.syncWindow?'¡Nitro ahora!':s.boost?['','Nitro','¡Perfecto!','¡Explosivo!','¡Sobrecarga!'][s.boost]:s.drift?'¡Derrape!':
       s.d>265&&s.d<430?'Rampa ▶':s.d>650&&s.d<800?'◀ Desvío · Vía rápida ▶':s.branch&&s.d<870?(s.branch<0?'Desvío':'Vía rápida'):s.d>1410&&s.d<1580?'◀ Tirabuzón':s.d>2260?'¡Meta!':'';

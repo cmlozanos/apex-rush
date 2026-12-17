@@ -1,5 +1,19 @@
+// Analytic sky and horizon in view space. No cube map, lights or per-frame uniforms.
+function reflections(shader) {
+  shader.vertexShader = 'attribute float gloss;\n' + shader.vertexShader.replace(
+    '#include <project_vertex>', `#include <project_vertex>
+    vec3 n = normalize(normalMatrix * normal);
+    vec3 eye = normalize(mvPosition.xyz);
+    float sky = reflect(eye, n).y;
+    float horizon = max(0.0, 1.0 - abs(sky - 0.18) * 4.0);
+    float rim = 1.0 - abs(dot(eye, n));
+    vColor.rgb *= 1.0 + gloss * (0.38 * sky - 0.16);
+    vColor.rgb += gloss * vec3(0.49, 0.72, 1.0) *
+      (0.33 * horizon * horizon + 0.42 * rim * rim + 0.11 * max(sky, 0.0));`);
+}
+
 // Metres, ground at y=0. The two batches use baked facet colours, independent of scene lights.
-export function car(T, color, index = 0) {
+export function car(T, color, index = 0, level = 1) {
   const group = new T.Group();
   const paint = new T.Color(color);
   const pearl = paint.clone().lerp(new T.Color(0xeaffff), 0.52);
@@ -15,23 +29,56 @@ export function car(T, color, index = 0) {
   const brakeStrip = new T.Color(carbon);
   const hot = new T.Color(0xffb39c);
 
-  // Build one half and mirror across the spine (double-sided panels).
-  function panel(color, a, b, c, d, target = body) {
-    // Lamp colours are markers by identity, never by the selected paint value.
-    if (color === red || color === brakeStrip) target = lamps;
-    const lit = color === brakeStrip ? red : hot;
-    tint.set(color);
-    for (const side of [1, -1]) {
-      for (const [x,y,z] of d ? [a,b,c, a,c,d] : [a,b,c]) {
+  const segments = [8,16,24,32,48][level+1];
+  const normals = [], gloss = [];
+  const sums = new WeakMap();
+  const ab = new T.Vector3(), ac = new T.Vector3(), origin = new T.Vector3();
+
+  // Only vertices shared by reference within a curved strip blend normals.
+  // End caps, trim and lamp panels retain their sharp edges.
+  function triangle(target,a,b,c,shine,smooth,lit) {
+    ab.fromArray(b).sub(origin.fromArray(a));
+    ac.fromArray(c).sub(origin);
+    const n = ab.cross(ac);
+    if (n.lengthSq() < 1e-14) return;
+    n.normalize();
+    for (const side of [1,-1]) {
+      const face = n.clone();
+      face.x *= side;
+      for (const point of side === 1 ? [a,b,c] : [a,c,b]) {
+        const [x,y,z] = point;
         target.positions.push(side*x,y,z);
         target.colors.push(tint.r,tint.g,tint.b);
         if (target === lamps) lamps.lit.push(lit.r,lit.g,lit.b);
+        if (target !== body || level < 0) continue;
+        let normal = face;
+        if (smooth) {
+          let pair = sums.get(point);
+          if (!pair) {
+            pair = [new T.Vector3(),new T.Vector3()];
+            sums.set(point,pair);
+          }
+          normal = pair[x === 0 || side === 1 ? 0 : 1].add(normal);
+        }
+        normals.push(normal);
+        gloss.push(shine);
       }
     }
   }
 
-  function strip(a, b, colors) {
-    colors.forEach((col, i) => panel(col, a[i], a[i+1], b[i+1], b[i]));
+  function panel(color, a, b, c, d, target = body, smooth = false) {
+    if (color === red || color === brakeStrip) target = lamps;
+    const lit = color === brakeStrip ? red : hot;
+    tint.set(color);
+    const shine = color === black ? 0 : color === carbon ? .04 :
+      color === glass || color === 0x416588 || color === 0x142440 ? .85 :
+      color === steel || color === silver ? .55 : color.isColor ? .36 : .06;
+    triangle(target,a,b,c,shine,smooth,lit);
+    if (d) triangle(target,a,c,d,shine,smooth,lit);
+  }
+
+  function strip(a, b, colors, smooth = false) {
+    colors.forEach((col, i) => panel(col, a[i], a[i+1], b[i+1], b[i], body, smooth));
   }
 
   function brisa() {
@@ -51,7 +98,7 @@ export function car(T, color, index = 0) {
       [w,f-.058,z], [w-.018,y,z], [.72,y,z], [0,.13,z]
     ]);
     for (let i = 1; i < hull.length; i++) {
-      strip(hull[i-1], hull[i], [paint,shade,light,pearl,shade,black,black]);
+      strip(hull[i-1], hull[i], [paint,paint,light,pearl,shade,black,black],true);
     }
     for (const end of [hull[0], hull.at(-1)]) {
       for (let i = 1; i < end.length-1; i++) panel(black,end[0],end[i],end[i+1]);
@@ -68,11 +115,11 @@ export function car(T, color, index = 0) {
       [-.15,.53,1.32,.83,.77], [.42,.51,1.31,.84,.79],
       [.6,.5,1.26,.83,.8], [1.6,.62,.82,.79,.8]
     ].map(([z,w,h,s,y]) => [[0,h,z],[w-.05,h-.03,z],[w,h-.055,z],[s,y,z]]);
-    strip(canopy[0],canopy[1],[0x365779,light,0x203653]);
-    strip(canopy[1],canopy[2],[light,pearl,0x446583]);
-    strip(canopy[2],canopy[3],[paint,light,0x16243e]);
-    strip(canopy[3],canopy[4],[shade,paint,black]);
-    strip(canopy[4],canopy[5],[0x142440,light,shade]);
+    strip(canopy[0],canopy[1],[0x365779,light,0x203653],true);
+    strip(canopy[1],canopy[2],[light,pearl,0x446583],true);
+    strip(canopy[2],canopy[3],[paint,light,0x16243e],true);
+    strip(canopy[3],canopy[4],[shade,paint,black],true);
+    strip(canopy[4],canopy[5],[0x142440,light,shade],true);
     for (let i = 0; i < 5; i++) {
       const z = .69 + i*.16, h = 1.26 - (z-.6)*.44;
       const w = .43 + i*.018;
@@ -109,19 +156,46 @@ export function car(T, color, index = 0) {
   }
 
   const cyan = 0x78faff, glass = 0x132540;
-  let radius = .36, axle = 1.42, inside = .74;
+  const axle = [1.42,1.42,1.42,1.42,1.66,1.42,1.42,1.42,1.56,1.59,1.42,1.63][index] ?? 1.42;
+  const radius = index === 8 ? .48 : index === 9 ? .46 : .36;
+  const inside = index === 8 ? .64 : index === 9 || index === 11 ? .63 : .74;
+  group.userData.axle = axle;
+  // Contact patch spans the flat tread, excluding the rounded sidewall.
+  group.userData.trackHalf = (inside+1)/2;
   let [pipeX,pipeY,pipeSize] = [.51,.335,.17];
 
   // Closed, bevelled volumes. Each section is [z, half-width, top, floor].
   function shell(rows, colors = [paint,light,shade,deep], end = carbon) {
-    const sections = rows.map(([z,w,h,y]) => [
-      [0,h,z],[w*.76,h-.018,z],[w,h-(h-y)*.24,z],[w*.94,y,z],[0,y,z]
-    ]);
+    const steps = level + 2;
+    // Ease into the wheel shoulders without overshooting the footprint.
+    const stations = [rows[0]];
+    for (let i=1;i<rows.length;i++) {
+      const [z,w,h,y] = rows[i-1];
+      const [endZ,endW,endH,endY] = rows[i];
+      const count = rows.length > 2 && level > 0 ? level+2 : 1;
+      for (let j=1;j<count;j++) {
+        const t = j/count;
+        const ease = t*t*(3-2*t);
+        stations.push([z+(endZ-z)*t,w+(endW-w)*ease,h+(endH-h)*ease,y+(endY-y)*t]);
+      }
+      stations.push(rows[i]);
+    }
+    const sections = stations.map(([z,w,h,y]) => {
+      const row = [[0,h,z]];
+      for (let j=0;j<=steps;j++) {
+        const angle = Math.PI*.5*j/steps;
+        row.push([w*(.72+.28*Math.sin(angle)),h-.018-(h-y)*.29*(1-Math.cos(angle)),z]);
+      }
+      row.push([w*.965,y+(h-y)*.11,z],[w*.84,y,z],[0,y,z]);
+      return row;
+    });
+    const shoulder = Array.from({length:steps},(_,i) => new T.Color(colors[1])
+      .lerp(new T.Color(colors[2]),(i/steps)**2));
+    const bands = [colors[0],...shoulder,colors[2],colors[3],black];
     sections.forEach((row,i) => {
-      if (i) strip(sections[i-1],row,colors);
+      if (i) strip(sections[i-1],row,bands,true);
       if (!i || i===sections.length-1) {
-        panel(end,row[0],row[1],row[2]);
-        panel(end,row[0],row[2],row[3],row[4]);
+        for (let j=1;j<row.length-1;j++) panel(end,row[0],row[j],row[j+1]);
       }
     });
   }
@@ -134,13 +208,38 @@ export function car(T, color, index = 0) {
     panel(black,[x,y,z],[u,y,z],[u,y,v],[x,y,v]);
   }
 
+  // Arched fairings over the exposed tyre crowns.
+  function fairing(z,x,span,base,rise,col) {
+    const steps = segments/4;
+    const rows = [];
+    for (let i=0;i<=steps;i++) {
+      const angle = i*Math.PI/steps;
+      const v = z-span*Math.cos(angle), h = base+rise*Math.sin(angle);
+      rows.push([[x,h-.04,v],[1,h,v],[1.05,h-.05,v],[1.05,h-.11,v]]);
+    }
+    for (let i=1;i<rows.length;i++) strip(rows[i-1],rows[i],[col,light,deep],true);
+  }
+
   function cabin(front,start,stop,back,w,h,base,roof = paint) {
-    const frame = (z,width,y) => [[0,y,z],[width*.89,y-.02,z],[width,y-.065,z],[w*1.28,base-.07,z]];
-    const a = frame(front,w*1.22,base), b = frame(start,w,h);
-    const c = frame(stop,w*.96,h-.02), d = frame(back,w*1.15,base);
-    strip(a,b,[0x416588,pearl,0x244264]);
-    strip(b,c,[roof,light,glass]);
-    strip(c,d,[glass,shade,paint]);
+    const steps = level+2;
+    const frame = (z,width,y) => {
+      const row = [];
+      for (let i=0;i<=steps;i++) {
+        const t = i/steps;
+        row.push([width*.89*t,y-.038*t*t,z]);
+      }
+      row.push([width,y-.075,z],[w*1.28,base-.07,z]);
+      return row;
+    };
+    const frames = [frame(front,w*1.22,base),frame(start-.12,w*1.04,h-.055),
+      frame(start,w,h),frame(stop,w*.96,h-.02),frame(stop+.1,w,h-.062),frame(back,w*1.15,base)];
+    const band = (i,col,rail,side) => strip(frames[i],frames[i+1],
+      [...Array(steps).fill(col),rail,side],true);
+    band(0,0x416588,pearl,0x244264);
+    band(1,0x416588,light,glass);
+    band(2,roof,light,glass);
+    band(3,glass,light,glass);
+    band(4,glass,shade,paint);
   }
 
   function wing(w,y,z,base,post,blade = carbon) {
@@ -174,7 +273,6 @@ export function car(T, color, index = 0) {
 
   // Front and rear wings, suspension links and narrow tub for open wheels.
   function exposedWheels() {
-    inside = .63;
     for (const z of [-axle,axle]) {
       bar(.18,.85,radius-.07,radius+.04,z-.075,z+.075,black,steel);
       for (const dir of [-1,1]) panel(carbon,[.23,.51,z+dir*.5],[.24,.51,z+dir*.64],
@@ -182,7 +280,22 @@ export function car(T, color, index = 0) {
     }
   }
 
-  switch (index) {
+  if (level === -1) {
+    // Distant silhouettes: no small trim, cabin rails, spokes or individual lenses.
+    const open = index === 9 || index === 11;
+    const tall = index === 4 || index === 8;
+    const w = open ? .49 : .99;
+    const deck = tall ? .96 : open ? .62 : .8;
+    shell([[-2.3,w*.82,deck*.72,.18],[0,w,deck,.16],[2.29,w*.94,deck,.17]]);
+    const roof = tall ? 1.6 : .48;
+    const top = [[0,1.32,roof],[w*.62,1.29,roof],[w*.81,deck,roof]];
+    const front = [[0,1.3,-.38],[w*.62,1.27,-.38],[w*.81,deck,-.38]];
+    strip([[0,deck-.14,-1.4],[w*.7,deck-.14,-1.4],[w*.81,deck-.22,-1.4]],front,[glass,glass]);
+    strip(front,top,[paint,glass]);
+    strip(top,[[0,deck,2],[w*.7,deck,2],[w*.81,deck-.1,2]],[glass,shade]);
+    led(w*.26,w*.84,deck-.23,deck-.18,red,2.3);
+    pipeX = w*.48;
+  } else switch (index) {
     case 1: // Fuego RS: rear-set cockpit, twin buttresses and ducktail.
       roadster(.56,.8,.85,.86,.98);
       cabin(-.88,-.18,.72,1.58,.57,1.32,.83,black);
@@ -211,7 +324,6 @@ export function car(T, color, index = 0) {
       for (const y of [.51,.65]) led(.36,.91,y,y);
       break;
     case 4: // Avispa: short overhangs, upright glass hatch and roof spoiler.
-      axle = 1.66;
       roadster(.74,.85,.97,.85,.91);
       cabin(-1.22,-.69,1.55,2.25,.66,1.32,.85);
       bar(0,.73,1.25,1.31,1.52,1.91,black,paint);
@@ -232,8 +344,8 @@ export function car(T, color, index = 0) {
     case 6: // Tiburón: low centre tunnel, raised wheel pods and dorsal sail.
       shell([[-2.3,.28,.35,.12],[-.88,.66,.61,.13],[.8,.71,.67,.12],[2.26,.54,.55,.14]]);
       for (const z of [-1.4,1.4]) {
-        bar(.59,1.05,.41,.78,z-.74,z+.74,shade,light);
-        panel(pearl,[.59,.78,z-.74],[.92,.89,z],[1.05,.78,z+.74],[.59,.78,z+.74]);
+        bar(.59,1.01,.41,.705,z-.74,z+.74,shade,paint);
+        fairing(z,.59,.74,.755,.175,paint);
       }
       cabin(-1.83,-.77,-.26,1.32,.39,1.08,.62,glass);
       panel(paint,[0,1.04,-.26],[.035,1.32,1.74],[.035,.56,2.18]);
@@ -246,18 +358,17 @@ export function car(T, color, index = 0) {
       cabin(-1.04,-.42,.36,1.06,.62,1.28,.77);
       wing(1.05,1.25,2.23,.74,.7);
       bar(0,1,1.06,1.11,1.96,2.19,black,light);
-      for (const z of [-axle,axle]) bar(.88,1.05,.71,.81,z-.47,z+.47,deep,light);
+      for (const z of [-axle,axle]) fairing(z,.88,.47,.57,.26,light);
       ring(.7,.59,.134,red); ring(.4,.59,.077,0xff8e2b);
       [pipeX,pipeY,pipeSize] = [.74,.3,.165];
       break;
     case 8: // Titán: lifted chassis, roof rack, spare wheel and skid plate.
-      radius = .48; axle = 1.56; inside = .64;
       shell([[-2.3,.87,.91,.39],[-.94,.94,1,.36],[2.26,.93,.98,.38]]);
       cabin(-1.03,-.69,1.87,2.25,.69,1.27,.96);
       bar(.49,.56,1.24,1.32,-.62,1.86,black,steel);
       bar(0,1.05,.31,.46,2,2.29,steel,black);
       bar(.71,.85,.51,.91,2.23,2.28,red);
-      for (const z of [-axle,axle]) bar(.73,1.05,.91,1.01,z-.51,z+.51,carbon,steel);
+      for (const z of [-axle,axle]) fairing(z,.73,.54,.72,.32,steel);
       bar(.82,.88,.88,1.2,.42,.52,black);
       // Half a spare tyre, mirrored at the centre of the tailgate.
       for (let i=-6;i<6;i++) {
@@ -272,7 +383,7 @@ export function car(T, color, index = 0) {
       [pipeX,pipeY,pipeSize] = [.55,.35,.107];
       break;
     case 9: // Volcán: open tubular roll cage and exposed engine.
-      radius = .46; axle = 1.59; exposedWheels();
+      exposedWheels();
       shell([[-2.3,.35,.52,.28],[-.79,.64,.78,.27],[.82,.64,.72,.26],[2.26,.46,.63,.31]]);
       for (const x of [.43,.49]) {
         panel(x===.43 ? shade : light,[x,.66,-.93],[x,1.31,-.37],[x,1.31,-.23],[x,.66,-.76]);
@@ -296,7 +407,7 @@ export function car(T, color, index = 0) {
       [pipeX,pipeY,pipeSize] = [.4,.29,.1];
       break;
     case 11: // Cometa: single-seat open cockpit, tapered nose and sidepods.
-      axle = 1.63; exposedWheels();
+      exposedWheels();
       shell([[-2.3,.13,.31,.16],[-.76,.28,.63,.18],[.47,.35,.72,.14],[2.26,.22,.54,.15]]);
       bar(0,1.05,.1,.19,-2.3,-1.98,black,light);
       bar(.98,1.05,.1,.34,-2.3,-1.98,shade,paint);
@@ -314,18 +425,39 @@ export function car(T, color, index = 0) {
       brisa();
   }
 
-  // The exposed axles also need inner sidewalls, visible from behind.
+  // Reuse each radial section at both neighbouring faces, including the seam.
   for (const z of [-axle,axle]) {
-    const wheel = (i,r,x) => [x,radius+r*Math.cos(i*Math.PI/8),z+r*Math.sin(i*Math.PI/8)];
-    const rim = j => [wheel(j,radius,inside),wheel(j,radius,1),wheel(j,.9*radius,1.035),
-      wheel(j,.72*radius,1.035),wheel(j,.65*radius,1.04)];
-    for (let i = 0; i < 16; i++) {
-      const a = rim(i), b = rim(i+1);
-      strip(a,b,[i%2 && radius>.4 ? carbon : black,carbon,black,steel]);
+    const wheel = (angle,r,x) => [x,radius+r*Math.cos(angle),z+r*Math.sin(angle)];
+    const rings = [];
+    for (let i=0;i<segments;i++) {
+      const angle = 2*Math.PI*i/segments;
+      const row = [wheel(angle,radius,level < 0 ? inside-.05 : inside)];
+      if (level >= 0) {
+        row.push(wheel(angle,radius,1),wheel(angle,.96*radius,1.026),
+          wheel(angle,.87*radius,1.035),wheel(angle,.72*radius,1.035),wheel(angle,.65*radius,1.04));
+      } else row.push(wheel(angle,radius,1.05));
+      rings.push(row);
+    }
+    for (let i=0;i<segments;i++) {
+      const a = rings[i], b = rings[(i+1)%segments];
+      const tread = i%2 && radius>.4 ? carbon : 0x101421;
+      strip(a,b,level < 0 ? [black] : [tread,carbon,0x252d40,black,steel],true);
       panel(black,a[0],b[0],wheel(0,0,inside));
-      panel(index===10 ? steel : black,a[4],b[4],wheel(0,0,1.04));
-      if (i%2 === 0) panel(index===7 ? 0xffc04b : silver,wheel(i,.05,1.045),
-        wheel(i+.6,.67*radius,1.045),wheel(i+1,.67*radius,1.045),wheel(i+.5,.05,1.045));
+      panel(index===10 ? steel : black,a.at(-1),b.at(-1),wheel(0,0,level < 0 ? 1.05 : 1.04));
+      if (level >= 1) {
+        const hub = j => wheel(j*2*Math.PI/segments,.16*radius,1.047);
+        panel(i<segments/2 ? silver : steel,hub(i),hub(i+1),wheel(0,0,1.05));
+      }
+    }
+    if (level >= 0) {
+      const spokes = [8,5,6,10,5,5,7,6,6,5,9,8][index] ?? 8;
+      const step = 2*Math.PI/spokes;
+      for (let i=0;i<spokes;i++) {
+        const spoke = (t,r) => wheel((i+t)*step,r*radius,1.045);
+        panel(index===7 ? 0xffc04b : silver,spoke(0,.1),spoke(.24,.7),
+          spoke(.43,.7),spoke(.34,.1));
+        if (level >= 2) panel(steel,spoke(.34,.1),spoke(.43,.7),spoke(.55,.69));
+      }
     }
   }
 
@@ -336,8 +468,10 @@ export function car(T, color, index = 0) {
   for (let i = 0; i < 8; i++) {
     const lip = j => [nozzle(j,pipeSize,2.3),nozzle(j,pipeSize*.8,2.3)];
     const left = lip(i), right = lip(i+1);
-    strip(left,right,[index===10 ? cyan : i < 4 ? silver : steel]);
-    panel(black,left[1],right[1],nozzle(0,0,2.3));
+    if (level >= 0) {
+      strip(left,right,[index===10 ? cyan : i < 4 ? silver : steel]);
+      panel(black,left[1],right[1],nozzle(0,0,2.3));
+    }
     const plume = j => [nozzle(j,pipeSize*.78,2.301),nozzle(j,pipeSize*.9,2.47),
       nozzle(j,.095,2.94),nozzle(j,0,3.65)];
     const a = plume(i), b = plume(i+1);
@@ -350,7 +484,19 @@ export function car(T, color, index = 0) {
     const geometry = new T.BufferGeometry();
     geometry.setAttribute('position',new T.Float32BufferAttribute(batch.positions,3));
     geometry.setAttribute('color',new T.Float32BufferAttribute(batch.colors,3));
-    return new T.Mesh(geometry,new T.MeshBasicMaterial({ vertexColors:true, side:T.DoubleSide }));
+    const material = new T.MeshBasicMaterial({ vertexColors:true, side:T.DoubleSide });
+    if (batch === body && level >= 0) {
+      const count = batch.positions.length/3;
+      const vectors = new Float32Array(count*3);
+      const finish = new Float32Array(count);
+      finish.set(gloss);
+      normals.forEach((n,i) => n.normalize().toArray(vectors,3*i));
+      for (let i=normals.length;i<count;i++) vectors[3*i+2] = 1;
+      geometry.setAttribute('normal',new T.BufferAttribute(vectors,3));
+      geometry.setAttribute('gloss',new T.BufferAttribute(finish,1));
+      material.onBeforeCompile = reflections;
+    }
+    return new T.Mesh(geometry,material);
   }
   // Box3 includes invisible children. Attach the trails only while boosting.
   const flames = new T.Group();

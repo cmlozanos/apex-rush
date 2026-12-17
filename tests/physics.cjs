@@ -109,6 +109,8 @@ function race(assisted, controls, model = 0) {
     Drive.step(s, controls(s, frame), dt);
     assert.equal(s.rank, 1 + s.rivals.filter(r => r.d > s.d).length);
     assert.ok(s.nitro >= 0 && s.nitro <= 1 && s.air >= 0 && Math.abs(s.x) <= 6);
+    assert.ok(s.draft >= 0 && s.draft <= 1 && s.draftRate >= 0 && s.draftRate <= 0.18);
+    assert.equal(s.draftRate > 0, !!s.rivals[s.draftTarget]);
     assert.ok(Number.isInteger(s.boost) && s.boost >= 0 && s.boost <= 4);
     assert.ok([s.v, s.yaw, s.roll, s.spin, s.time].every(Number.isFinite));
   }
@@ -318,3 +320,82 @@ const partial = probe(0, 4, {gas:true, steer:0.25}, {assisted:false});
 const full = probe(0, 4, {gas:true, steer:1}, {assisted:false});
 assert.ok(partial.yaw > 0 && full.yaw > partial.yaw * 3);
 assert.ok(probe(0, 4, {gas:true, steer:-0.5}, {assisted:false}).yaw < 0);
+
+// Match end-of-tick speeds (player +12 m/s², rival -12 m/s²) at the band edges.
+function drafting(assisted, gap = 8) {
+  const s = rolling(200, 0, assisted);
+  assert.deepEqual([s.draft, s.draftTarget, s.draftRate], [0, -1, 0]);
+  Object.assign(s.rivals[0], { d: s.d + gap, x: 0, v: 48.4 });
+  return s;
+}
+for (const assisted of [true, false]) {
+  const gas = { gas: true };
+  for (const [gap, rate] of [[4.9, 0], [5, .18], [9.99, .18], [10, .12], [19.99, .12], [20, .06], [35, .06], [35.01, 0], [-8, 0]]) {
+    const s = drafting(assisted, gap);
+    ticks(s, 1, gas);
+    assert.equal(s.draftRate, rate, `gap ${gap}, assisted ${assisted}`);
+    assert.equal(s.draftTarget, rate ? 0 : -1);
+    assert.equal(s.nitro, rate * dt);
+    assert.equal(s.draft, rate / 0.18);
+  }
+  for (const [player, rival] of [
+    [{ v: 0 }, {}], [{}, { v: 0 }], [{ v: -5 }, {}], [{}, { v: -5 }],
+    [{ air: 2 }, {}], [{}, { air: 2 }], [{ crash: 0.3 }, {}], [{}, { crash: 0.3 }],
+    [{ d: 805, branch: -1 }, { d: 813, branch: 1 }], [{}, { x: 3 }]
+  ]) {
+    const s = drafting(assisted);
+    Object.assign(s, player);
+    Object.assign(s.rivals[0], rival);
+    ticks(s, 1, gas);
+    assert.deepEqual([s.draftRate, s.draftTarget, s.nitro], [0, -1, 0]);
+  }
+  for (const changes of [{ x: 1 }, { v: 20 }]) {
+    const s = drafting(assisted);
+    Object.assign(s.rivals[0], changes);
+    ticks(s, 1, gas);
+    assert.ok(s.draftRate > 0 && s.draftRate < 0.18);
+  }
+  const impact = drafting(assisted);
+  Object.assign(impact.rivals[1], { d: 203, x: 1.9, v: 46 });
+  ticks(impact, 1, gas);
+  assert.ok(impact.x < 0 && impact.draftRate === 0 && impact.nitro === 0);
+  const capped = drafting(assisted);
+  capped.nitro = 0.999;
+  ticks(capped, 1, gas);
+  assert.equal(capped.nitro, 1);
+  const s = drafting(assisted);
+  Object.assign(s.rivals[1], { d: 215, x: 0, v: 48.4 });
+  ticks(s, 1, gas);
+  assert.equal(s.nitro, 0.18 * dt);
+  s.rivals[0].x = 1.6;
+  ticks(s, 1, gas);
+  assert.equal(s.draftTarget, 1);
+  assert.equal(s.nitro, 0.18 * dt + 0.12 * dt);
+  const before = s.draft, charge = s.nitro;
+  // Keep both outside range: the AI steers back into its lane autonomously.
+  s.rivals[0].d = 300;
+  s.rivals[1].d = 320;
+  ticks(s, 1, gas);
+  assert.ok(s.draft > 0 && s.draft < before);
+  assert.deepEqual([s.draftRate, s.draftTarget, s.nitro], [0, -1, charge]);
+  ticks(s, 60, gas);
+  assert.equal(s.draft, 0);
+  assert.equal(s.nitro, charge);
+}
+
+// Neither car touches the ramp, but the wake crosses its raised surface.
+for (const assisted of [true, false]) {
+  for (const [start, side] of [[400, 1], [1550, -1]]) {
+    for (const blocked of [true, false]) {
+      const x = blocked ? side * 3 : 0;
+      const s = rolling(start - 2, x, assisted);
+      const r = s.rivals[0];
+      Object.assign(r, { d: start + 31, x, v: 48 });
+      ticks(s, 1, { gas: true });
+      assert.ok(s.d < start && r.d > start + 30 && r.d - s.d < 35);
+      assert.equal(s.draftRate, blocked ? 0 : 0.06);
+      assert.equal(s.draftTarget, blocked ? -1 : 0);
+      assert.equal(s.nitro, s.draftRate * dt);
+    }
+  }
+}

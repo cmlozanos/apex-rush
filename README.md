@@ -27,3 +27,9 @@ Con `make run`, abre [Apex Rush 3D](http://127.0.0.1:4196/prototype/). No sustit
 - Rampa derecha en el metro 400, bifurcación en el 800 y reunión en el 1200. La rampa izquierda del 1550 inicia el tirabuzón. El giro es programado y las colisiones se aproximan por posición y altura. Sin sonido.
 
 `make check-3d` valida modelo y sintaxis. `make browser-3d` y `make tablets` con servidor activo, Playwright y Chromium como arriba. [Validación de la ampliación](docs/tablets.md) · [Primer prototipo, histórico](docs/3d.md).
+
+### Rebufo y calidad 3D
+
+Sigue a un rival por el mismo ramal y alinea tu coche con él. El [rebufo](docs/rebufo.png) recarga hasta un 18 % de depósito por segundo a 5–menos de 10 m, 12 % a 10–menos de 20 m y 6 % a 20–35 m. Depende de la velocidad y la alineación. Solo cuenta el mejor rival. El turbo activo sigue consumiendo energía; la estela puede compensar parte del consumo. No recarga por debajo de 5 m, al chocar, en vuelo, en sentido contrario ni a través de rampas.
+
+Adultos → Calidad gráfica permite elegir Ligero, Equilibrado, Alto o Ultra durante la sesión. Adaptativa es la opción inicial y ajusta la calidad según los tiempos de cuadro. Si hay tirones, prueba Ligero. Alto y Ultra utilizan un filtro adicional de bordes. No se sustituyen controles ni se altera la física. [Comparación y pruebas](docs/quality.md).

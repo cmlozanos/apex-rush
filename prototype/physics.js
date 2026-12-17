@@ -73,6 +73,7 @@
     return {
       assisted, model, d: 0, x: 0, v: 0, yaw: 0, roll: 0, spin: 0, air: 0,
       drift: false, nitro: 1, boost: 0, rank: 6, time: 0, finished: false,
+      draft: 0, draftTarget: -1, draftRate: 0,
       crash: 0, branch: 0, vertical: 0,
       syncWindow: false, nitroDown: false, brakeDown: false, fullTap: false,
       boostTicks: 0, brakeAge: 1, spinTime: 0, flight: 0, barrel: false,
@@ -172,6 +173,7 @@
       a.crash = 0.6;
       a.drift = false;
     }
+    return true;
   }
 
   function opponents(s, dt) {
@@ -183,12 +185,50 @@
       r.v += clamp(pace - r.v, -12 * dt, (8.5 + stats.accel / 50) * dt);
       advance(r, r.v * dt);
     });
+    let collided = false;
     s.rank = 1;
     s.rivals.forEach((r, i) => {
       for (let j = 0; j < i; j++) contact(r, s.rivals[j]);
-      contact(s, r);
+      if (contact(s, r)) collided = true;
       if (r.d > s.d) s.rank++;
     });
+    return collided;
+  }
+
+  function crossesRamp(s, r, start, side) {
+    if (r.d <= start || s.d > start + 30) return false;
+    // Clip the wake to the ramp length and project both ends toward its lane.
+    const slope = (r.x - s.x) / (r.d - s.d);
+    const entry = side * (s.x + slope * Math.max(0, start - s.d));
+    const exit = side * (s.x + slope * Math.min(r.d - s.d, start + 30 - s.d));
+    return Math.max(entry, exit) >= 1 && Math.min(entry, exit) <= 5.5;
+  }
+
+  function draftRate(s, r) {
+    const gap = r.d - s.d;
+    if (gap < 5 || gap > 35 || s.branch !== r.branch || r.crash || r.air || r.flight) return 0;
+    if (crossesRamp(s, r, 400, 1) || crossesRamp(s, r, 1550, -1)) return 0;
+    // Scale with the slower car; ignore launch creep and reverse travel.
+    const speed = clamp((Math.min(s.v, r.v) - 1) / 39, 0, 1);
+    const alignment = clamp((2 - Math.abs(s.x - r.x)) / 1.75, 0, 1);
+    return (gap < 10 ? 0.18 : gap < 20 ? 0.12 : 0.06) * speed * alignment;
+  }
+
+  function updateDraft(s, dt, collided) {
+    s.draftRate = 0;
+    s.draftTarget = -1;
+    if (!collided && !s.finished && !s.crash && !s.air && !s.flight) {
+      s.rivals.forEach((r, i) => {
+        const rate = draftRate(s, r);
+        if (rate > s.draftRate) {
+          s.draftRate = rate;
+          s.draftTarget = i;
+        }
+      });
+    }
+    // Only the visual trail persists after leaving the wake.
+    s.draft = s.finished ? 0 : s.draftRate ? s.draftRate / 0.18 : Math.max(0, s.draft - 3 * dt);
+    s.nitro = Math.min(1, s.nitro + s.draftRate * dt);
   }
 
   function controls(s, input, dt) {
@@ -271,9 +311,10 @@
     s.d = Math.min(finish, s.d);
     if (!s.d && s.v < 0) s.v = 0;
     suspension(s, previous, oldX, dt);
-    opponents(s, dt);
+    const collided = opponents(s, dt);
     s.time += dt;
     s.finished = s.d === finish;
+    updateDraft(s, dt, collided);
     if (s.finished || s.crash > 0) {
       s.syncWindow = false;
       s.spin = 0;
