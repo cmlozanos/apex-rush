@@ -236,7 +236,7 @@
   function step(s, input, dt) {
     if (s.finished) return;
     const previous = s.d, oldX = s.x;
-    const turn = Number(!!input.right) - Number(!!input.left);
+    const turn = input.steer == null ? Number(!!input.right) - Number(!!input.left) : clamp(input.steer, -1, 1);
     controls(s, input, dt);
     if (s.crash > 0) {
       s.crash = Math.max(0, s.crash - dt);

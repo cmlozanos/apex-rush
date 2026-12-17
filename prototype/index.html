@@ -15,7 +15,7 @@
       <button id="garage"><small>Garaje</small><strong id="model"></strong> ›</button>
       <button id="tracks"><small>Circuitos</small><strong id="course"></strong> ›</button>
     </div>
-    <div id="modes"><button id="auto">Con ayuda ▸</button><button id="manual">Manual ▸</button></div>
+    <div id="modes"><button id="auto">Automático ▸</button><button id="manual">Manual ▸</button></div>
     <button id="resume" hidden>Continuar ▸</button>
   </section>
   <section id="picker" hidden>
@@ -30,7 +30,25 @@
 <section id="race" hidden>
   <div id="stats"><strong id="rank"></strong> <span id="speed"></span></div>
   <div id="route"><div></div></div><div id="cue"></div>
-  <div id="pad"><button data-key="left" aria-label="Izquierda">◀</button><button data-key="right" aria-label="Derecha">▶</button><button data-key="brake">Freno</button><button data-key="gas" hidden>Gas</button><button data-key="nitro">Nitro</button></div>
+  <div id="pad">
+    <button id="wheel" data-key="steer" role="slider" aria-label="Volante" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" hidden>
+      <svg viewBox="0 0 160 160" aria-hidden="true">
+        <defs><linearGradient id="metal" x2="0.85" y2="1"><stop stop-color="#eefaff"/><stop offset=".42" stop-color="#92a8be"/><stop offset=".63" stop-color="#53617b"/><stop offset="1" stop-color="#cfdeed"/></linearGradient></defs>
+        <circle cx="80" cy="80" r="75" fill="#09132d60" stroke="#bce6ff" stroke-width="3"/>
+        <path d="M9 67L56 61Q80 56 104 61L151 67V88L107 95L91 148H69L53 95L9 88Z" fill="url(#metal)" stroke="#0a1223" stroke-width="5"/>
+        <path d="M15 76H52M108 76H145M80 105V143" stroke="#172136" stroke-width="8"/>
+        <circle cx="80" cy="80" r="66" stroke="#0b1223" stroke-width="21" fill="none"/>
+        <circle cx="80" cy="80" r="66" stroke="#38475e" stroke-width="13" fill="none" stroke-dasharray="65 39" stroke-dashoffset="32"/>
+        <circle cx="80" cy="80" r="66" stroke="#a9bfd5" stroke-width="1.3" stroke-dasharray="3 4" fill="none"/>
+        <path d="M80 4V25" stroke="#ddff40" stroke-width="11"/>
+        <circle cx="80" cy="80" r="26" fill="#111b31" stroke="#788aa4" stroke-width="3"/>
+        <path d="M60 91L80 63L100 91H90L80 77L70 91Z" fill="#ddff40"/>
+      </svg>
+    </button>
+    <button data-key="nitro" aria-label="Turbo: desliza hacia arriba" aria-keyshortcuts="Space"><i aria-hidden="true"></i><b aria-hidden="true">↑</b><em>Turbo</em></button>
+    <button class="pedal" data-key="brake" aria-keyshortcuts="ArrowDown"><i></i>Freno</button>
+    <button class="pedal" data-key="gas" aria-label="Acelerador" aria-keyshortcuts="ArrowUp" hidden><i></i>Gas</button>
+  </div>
 </section>
 <aside id="error" hidden>Este navegador no ha podido iniciar el circuito 3D. <a href="../">Abrir la carrera clásica</a></aside>
 <script src="../learning-profile.js"></script><script src="../reading-words.js"></script><script src="../learning-gate.js"></script>

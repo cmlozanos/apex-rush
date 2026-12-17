@@ -10,14 +10,22 @@ export function car(T, color, index = 0) {
   const body = { positions: [], colors: [] };
   const jets = { positions: [], colors: [] };
   const tint = new T.Color();
+  const lamps = { positions: [], colors: [], lit: [] };
+  const red = new T.Color(0xff1745);
+  const brakeStrip = new T.Color(carbon);
+  const hot = new T.Color(0xffb39c);
 
   // Build one half and mirror across the spine (double-sided panels).
   function panel(color, a, b, c, d, target = body) {
+    // Lamp colours are markers by identity, never by the selected paint value.
+    if (color === red || color === brakeStrip) target = lamps;
+    const lit = color === brakeStrip ? red : hot;
     tint.set(color);
     for (const side of [1, -1]) {
       for (const [x,y,z] of d ? [a,b,c, a,c,d] : [a,b,c]) {
         target.positions.push(side*x,y,z);
         target.colors.push(tint.r,tint.g,tint.b);
+        if (target === lamps) lamps.lit.push(lit.r,lit.g,lit.b);
       }
     }
   }
@@ -84,10 +92,10 @@ export function car(T, color, index = 0) {
     strip(tail[1],tail[2],[black,carbon]);
     strip(tail[2],tail[3],[paint,shade]);
     strip(tail[3],tail[4],[carbon,deep]);
-    panel(0xff1344,[.08,.69,2.27],[.93,.75,2.27],[.83,.67,2.27],[.26,.64,2.27]);
+    panel(0xff1344,[.08,.69,2.27],[.93,.75,2.27],[.83,.67,2.27],[.26,.64,2.27],lamps);
     panel(0xff9b99,[.17,.68,2.272],[.9,.735,2.272],[.82,.71,2.272]);
-    panel(0xff1841,[.93,.75,2.27],[.89,.57,2.27],[.66,.58,2.27],[.82,.62,2.27]);
-    panel(0xff2542,[0,.27,2.3],[.095,.27,2.3],[.07,.22,2.3],[0,.22,2.3]);
+    panel(0xff1841,[.93,.75,2.27],[.89,.57,2.27],[.66,.58,2.27],[.82,.62,2.27],lamps);
+    panel(0xff2542,[0,.27,2.3],[.095,.27,2.3],[.07,.22,2.3],[0,.22,2.3],lamps);
     for (const x of [.16,.29,.74,.84]) {
       panel(black,[x,.16,2.3],[x+.052,.16,2.3],[x+.015,.41,2.29]);
     }
@@ -100,7 +108,7 @@ export function car(T, color, index = 0) {
     panel(light,[1,1.17,1.77],[1,1.21,2.07],[1,1.04,2.09],[1,1.06,1.89]);
   }
 
-  const red = 0xff1745, cyan = 0x78faff, glass = 0x132540;
+  const cyan = 0x78faff, glass = 0x132540;
   let radius = .36, axle = 1.42, inside = .74;
   let [pipeX,pipeY,pipeSize] = [.51,.335,.17];
 
@@ -276,6 +284,7 @@ export function car(T, color, index = 0) {
       for (let i=0;i<4;i++) bar(.05,.36,.59,.81,1.2+i*.2,1.29+i*.2,carbon,steel);
       bar(0,1.05,.42,.5,-2.3,-2.17,black,light);
       ring(.31,.535,.074,red);
+      led(0,.21,.53,.53,brakeStrip);
       [pipeX,pipeY,pipeSize] = [.19,.385,.1];
       break;
     case 10: // Fantasma: continuous glass teardrop and luminous rear loop.
@@ -298,6 +307,7 @@ export function car(T, color, index = 0) {
       wing(.81,1.12,2.26,.47,.14,paint);
       bar(0,.73,.86,.93,2.04,2.24,carbon,light);
       led(0,.12,.44,.44);
+      led(.18,.72,.86,.86,brakeStrip,2.245);
       [pipeX,pipeY,pipeSize] = [.105,.29,.089];
       break;
     default: // 0: Brisa GT
@@ -353,6 +363,23 @@ export function car(T, color, index = 0) {
     }
   });
   group.userData.flames = flames;
-  group.add(mesh(body),flames);
+  // Keep the lights in one contiguous range of the existing body mesh.
+  const offset = body.colors.length;
+  body.positions.push(...lamps.positions);
+  body.colors.push(...lamps.colors);
+  const chassis = mesh(body);
+  const colors = chassis.geometry.getAttribute('color');
+  const off = colors.array.slice(offset);
+  const on = new Float32Array(lamps.lit);
+  let braking = false;
+  group.userData.setBrake = active => {
+    if (active === braking) return;
+    braking = active;
+    colors.array.set(active ? on : off,offset);
+    colors.clearUpdateRanges();
+    colors.addUpdateRange(offset,off.length);
+    colors.needsUpdate = true;
+  };
+  group.add(chassis,flames);
   return group;
 }

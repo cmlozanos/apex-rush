@@ -1,3 +1,4 @@
+import {controls} from './controls.js';
 import {preferences,display,save,tracks} from './selection.js';
 import {quality} from './quality.js';
 import * as T from './three.module.js';
@@ -62,18 +63,10 @@ function init(){
       vehicleGroup.add(body,shadow);return {body,shadow};
     });
   }
-  const buttons=Array.from(document.querySelectorAll('#pad button'));
-  const keys={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'gas',ArrowDown:'brake',Space:'nitro'};
-  const held=new Map(),taps=new Set();
+  const cockpit=controls(running,()=>show('pause'));
   let swipe=null;
   function running(){return mode==='race'&&!locked&&!frozen&&!document.hidden&&$('error').hidden;}
-  function updateButtons(){
-    const down=new Set(held.values());
-    buttons.forEach(b=>b.classList.toggle('down',down.has(b.dataset.key)));
-  }
-  function press(id,key){held.set(id,key);taps.add(key);updateButtons();}
-  function release(id){held.delete(id);updateButtons();}
-  function reset(){swipe=null;aim=null;held.clear();taps.clear();updateButtons();last=credit=0;adaptive.reset();drag=null;}
+  function reset(){swipe=null;aim=null;cockpit.reset();last=credit=0;adaptive.reset();drag=null;}
   function draw(){
     if(!state||!fleet.length)return;
     const s=state, motion=FamilyV2.motionAllowed();
@@ -95,6 +88,7 @@ function init(){
       if(!i&&s.barrel)body.position.y+=.66*(1-Math.cos(s.roll));
       const slide=!i&&s.drift?s.yaw*.8:0;
       body.rotation.set(!i&&s.flight?s.vertical*.038:pitch,-yaw-(i?0:s.yaw+s.spin+slide)+(mode==='garage'?angle:0),i?0:s.roll,'YXZ');
+      if(!i)body.userData.setBrake(cockpit.braking());
       body.userData.flames.visible=!i&&!!s.boost;
     });
     const menu=mode!=='race'&&mode!=='pause';
@@ -127,15 +121,14 @@ function init(){
     if(canvas.width!==Math.floor(w*k)||canvas.height!==Math.floor(h*k))renderer.setSize(w*k,h*k,false);
   }
   function resize(){
-    adaptive.reset();sizeBuffer();draw();
+    reset();sizeBuffer();draw();
   }
   function tick(now){
     if(!running())return;
     if(last){adaptive.frame(now-last);credit+=Math.min(.2,(now-last)/1000);}
     last=now;
     while(credit>=1/60&&!state.finished){
-      const input={};
-      held.forEach(key=>input[key]=true);taps.forEach(key=>input[key]=true);taps.clear();
+      const input=cockpit.sample();
       if(state.assisted&&aim&&state.d<aim.end&&!input.left&&!input.right){
         const error=aim.x-state.x-state.yaw*state.v/7;
         input.left=error<-.25;input.right=error>.25;
@@ -150,10 +143,9 @@ function init(){
     mode=next;
     $('menu').hidden=next==='race';$('race').hidden=$('pause').hidden=next!=='race';
     $('picks').hidden=$('modes').hidden=next==='pause';$('resume').hidden=next!=='pause';
-    $('summary').textContent=next==='finish'?`¡Meta! ${state.rank}º · ${state.time.toFixed(2)} s · +10 ★`:next==='pause'?'Pausa':selection.help?'Acelera solo · desliza para girar':'Tú aceleras, giras y frenas';
+    $('summary').textContent=next==='finish'?`¡Meta! ${state.rank}º · ${state.time.toFixed(2)} s · +10 ★`:next==='pause'?'Pausa':selection.help?'Acelera y gira solo':'Pisa Gas y gira el volante';
     if(next==='race'){
-      $('pad').classList.toggle('assisted',state.assisted);
-      for(const b of buttons)b.hidden=b.dataset.key==='gas'?state.assisted:state.assisted&&['left','right'].includes(b.dataset.key);
+      cockpit.mode(state.assisted);
       canvas.focus();
     }else display(selection,mode);
     sync();draw();
@@ -204,14 +196,6 @@ function init(){
   };
   $('auto').onclick=()=>start(true);$('manual').onclick=()=>start(false);
   $('pause').onclick=()=>show('pause');$('resume').onclick=()=>show('race');
-  for(const button of buttons){
-    button.onpointerdown=e=>{
-      if(!running())return;
-      e.preventDefault();button.setPointerCapture(e.pointerId);press(e.pointerId,button.dataset.key);
-    };
-    button.onpointerup=button.onpointercancel=button.onlostpointercapture=e=>release(e.pointerId);
-    button.oncontextmenu=e=>e.preventDefault();
-  }
   $('race').onpointerdown=e=>{
     if(!running()||!state.assisted||e.target.closest('#pad'))return;
     swipe={id:e.pointerId,x:e.clientX};$('race').setPointerCapture(e.pointerId);
@@ -227,12 +211,6 @@ function init(){
     }
   };
   $('race').onpointercancel=$('race').onpointerup=()=>{swipe=null;};
-  window.addEventListener('keydown',e=>{
-    if(!running()||e.repeat)return;
-    if(keys[e.code]){e.preventDefault();press(e.code,keys[e.code]);}
-    if(e.code==='Escape')show('pause');
-  });
-  window.addEventListener('keyup',e=>release(e.code));
   window.addEventListener('blur',reset);
   window.addEventListener('resize',resize);
   window.visualViewport?.addEventListener('resize',resize);

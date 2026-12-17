@@ -312,3 +312,9 @@ for (let track = 0; track < 8; track++) {
 assert.equal(curves.size, 8);
 assert.equal(heights.size, 8);
 Drive.setTrack(0);
+
+// The wheel must preserve analogue travel, not collapse it into a left/right flag.
+const partial = probe(0, 4, {gas:true, steer:0.25}, {assisted:false});
+const full = probe(0, 4, {gas:true, steer:1}, {assisted:false});
+assert.ok(partial.yaw > 0 && full.yaw > partial.yaw * 3);
+assert.ok(probe(0, 4, {gas:true, steer:-0.5}, {assisted:false}).yaw < 0);
