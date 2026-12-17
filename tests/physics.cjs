@@ -218,7 +218,7 @@ function win(assisted, model) {
 }
 
 const names = ['Brisa GT', 'Fuego RS', 'Rayo X', 'Tornado', 'Avispa', 'Pantera',
-  'Tiburón', 'Dragón', 'Titán', 'Volcán', 'Fantasma', 'Cometa'];
+  'Tiburón', 'Dragón', 'Titán', 'Volcán', 'Fantasma', 'Cometa', 'Duna Norte', 'Zarpa', 'Vórtice', 'Cénit'];
 assert.deepEqual(Drive.cars.map(c => c.name), names);
 assert.equal(Drive.create(true).model, 0);
 for (const car of Drive.cars) {
@@ -231,8 +231,8 @@ for (const bad of [-1, 1.5, NaN, Infinity, '2', null]) {
   assert.throws(() => Drive.setTrack(bad), RangeError);
   assert.throws(() => Drive.create(false, bad), RangeError);
 }
-assert.throws(() => Drive.create(false, 12), RangeError);
-assert.throws(() => Drive.setTrack(8), RangeError);
+assert.throws(() => Drive.create(false, 16), RangeError);
+assert.throws(() => Drive.setTrack(24), RangeError);
 assert.equal(Drive.curve(0), -0.7 * (Math.PI / 400));
 
 const parked = Drive.create(false);
@@ -533,3 +533,232 @@ for (const assisted of [true, false]) {
   assert.ok(s.boostTail < 0.001);
   console.log(`${assisted ? 'Assisted' : 'Manual'} loss at 1/2/3 s: ${losses.join('/')} m/s`);
 }
+
+// The scene and physics use the same absolute distances, including on variants.
+const courses = new Set(), shapes = new Set();
+for (let index = 0; index < 24; index++) {
+  Drive.setTrack(index);
+  const route = Drive.course();
+  const { length, first, second, split, join } = route;
+  if (index < 8) assert.deepEqual(route, { length: 2400, first: 400, second: 1550, split: 800, join: 1200 });
+  assert.ok(Object.values(route).every(n => Number.isInteger(n) && n % 5 === 0));
+  assert.ok(first > 0 && first + 30 < split && join < second && second + 30 < length);
+  assert.equal(join - split, 400);
+  courses.add(JSON.stringify(route));
+  shapes.add([Drive.curve(250), Drive.height(250)].join(':'));
+  assert.equal(Drive.offset(split, 1), 0);
+  assert.equal(Drive.offset(join, -1), 0);
+  assert.equal(Drive.offset(split + 200, -1), -16);
+  let heading = 0;
+  for (let d = 0; d <= length; d++) {
+    heading += Drive.curve(d);
+    assert.ok(Math.abs(heading) < 0.73 && Math.abs(Drive.curve(d)) <= 0.012 && Drive.height(d) > -14);
+  }
+  for (const [foot, side] of [[first, 1], [second, -1]]) {
+    const s = rolling(foot - 2, 3 * side);
+    Object.assign(s.rivals[0], { d: foot + 31, x: s.x, v: 48 });
+    ticks(s, 1);
+    assert.equal(s.draftRate, 0);
+    assert.equal(Drive.ramp(foot, s.x), 0);
+    assert.ok(Drive.ramp(foot + 30, s.x) >= 2.5);
+  }
+  for (const help of [true, false]) {
+    const s = Drive.create(help, index % 12, { count: 0 });
+    let jumps = 0, fork = false;
+    for (let i = 0; !s.finished && i < 6000; i++) {
+      let aim = 0;
+      if (s.d > first - 35 && s.d < first + 31) aim = 3;
+      if (s.d > split - 30 && s.d < split + 3) aim = -1;
+      if (s.d > second - 35 && s.d < second + 31) aim = -3;
+      const flying = s.flight;
+      ticks(s, 1, { gas: true, steer: (aim - s.x) * 0.6 - s.yaw * 3 });
+      if (!flying && s.flight) {
+        assert.equal(s.barrel, jumps === 1);
+        jumps++;
+      }
+      if (s.d >= split && s.d < join) {
+        assert.equal(s.branch, -1);
+        fork = true;
+      } else assert.equal(s.branch, 0);
+    }
+    assert.ok(s.finished && s.d === length && s.rank === 1 && fork && jumps === 2, `Course ${index}/${help}: ${jumps} jumps`);
+  }
+  Drive.setTrack(index, true);
+  assert.equal(Drive.curve(0), 0);
+  assert.equal(Drive.height(137), 0);
+  assert.equal(Drive.ramp(first + 20, 3), 0);
+  assert.equal(Drive.offset(split + 200, 1), 0);
+  const drag = Drive.create(false, 0, { drag: true, count: 0 });
+  ticks(drag, 6000, { gas: true });
+  assert.ok(drag.finished && drag.d === length && drag.x === 0 && drag.air === 0);
+}
+assert.equal(courses.size, 17);
+assert.equal(shapes.size, 24);
+Drive.setTrack(0);
+const free = Drive.create(true, 0, { free: true, count: 1 });
+free.d = free.rivals[0].d = Drive.course().length - 0.2;
+free.v = free.rivals[0].v = 48;
+ticks(free, 1);
+assert.ok(!free.finished && free.d > 0 && free.d < 1 && free.rivals[0].d < 1);
+ticks(free, 60);
+assert.ok(!free.finished && free.d > 40);
+for (const options of [{ difficulty: -1 }, { difficulty: 10 }, { assistance: 4 }, { count: -1 },
+  { count: 6 }, { count: 1.5 }, { tuning: { brakes: 4 } }, { tuning: { tank: -1 } }]) {
+  assert.throws(() => Drive.create(true, 0, options), RangeError);
+}
+for (let count = 0; count <= 5; count++) {
+  const s = Drive.create(true, 0, { count });
+  assert.equal(s.rivals.length, count);
+  assert.equal(s.rank, count + 1);
+}
+
+// Same car, one part at a time: each upgrade must change its actual response.
+function upgraded(part, level, initial, input, frames) {
+  const s = Drive.create(true, 0, { count: 0, tuning: { [part]: level } });
+  Object.assign(s, { d: 200, v: 48 }, initial);
+  ticks(s, frames, input);
+  return s;
+}
+for (const [part, initial, input, frames, measure] of [
+  ['engine', { v: 0 }, {}, 30, s => s.v], ['weight', { v: 0 }, {}, 30, s => s.v],
+  ['gear', {}, {}, 60, s => s.v], ['tyres', {}, { right: true }, 4, s => s.yaw],
+  ['suspension', lip, {}, 15, s => s.air], ['aero', { d: 400, v: 46 }, {}, 20, s => s.v],
+  ['turbo', {}, nitro, 60, s => s.v], ['tank', {}, nitro, 60, s => s.nitro],
+  ['brakes', {}, brake, 10, s => -s.v], ['chassis', wallStart, { right: true }, 1, s => s.v]
+]) {
+  let previous = -Infinity;
+  for (let level = 0; level <= 3; level++) {
+    const value = measure(upgraded(part, level, initial, input, frames));
+    assert.ok(value > previous, `${part} ${level}`);
+    previous = value;
+  }
+}
+let deviation = Infinity;
+for (let assistance = 0; assistance <= 3; assistance++) {
+  const s = Drive.create(false, 0, { count: 0, assistance });
+  Object.assign(s, { d: 800, v: 45, x: 2 });
+  ticks(s, 20, { gas: true });
+  assert.ok(Math.abs(s.x) < deviation);
+  deviation = Math.abs(s.x);
+}
+
+const pilots = new Set(), behaviours = new Set(), distances = [];
+for (let model = 0; model < 12; model++) {
+  const grid = Drive.create(true, model, { difficulty: 5 });
+  for (const r of grid.rivals) pilots.add(r.name);
+  assert.equal(new Set(grid.rivals.map(r => r.name)).size, 5);
+}
+assert.equal(pilots.size, 7);
+for (let difficulty = 0; difficulty <= 9; difficulty++) {
+  const s = Drive.create(false, 0, { difficulty });
+  const grid = s.rivals.slice();
+  for (let frame = 0; frame < 1800; frame++) {
+    const previous = grid.map(r => r.d);
+    ticks(s, 1);
+    for (const [i, r] of s.rivals.entries()) {
+      assert.equal(r, grid[i]);
+      assert.ok(!r.out && r.nitro >= 0 && r.air >= 0 && Number.isInteger(r.boost));
+      assert.ok(Math.abs(r.d - previous[i] - r.v * dt) < 0.5);
+      if (r.boost) behaviours.add('boost');
+      if (r.draftRate) behaviours.add('draft');
+      if (r.flight) behaviours.add('jump');
+      if (r.mistake) behaviours.add('mistake');
+      if (r.passing) behaviours.add('pass');
+      if (i && grid[i-1].d > r.d) behaviours.add('overtake');
+    }
+  }
+  assert.equal(s.d, 0);
+  const mean = grid.reduce((sum, r) => sum + r.d, 0) / grid.length;
+  if (difficulty) assert.ok(mean > distances[difficulty - 1]);
+  distances.push(mean);
+}
+assert.deepEqual(behaviours, new Set(['boost', 'draft', 'jump', 'mistake', 'pass', 'overtake']));
+for (const difficulty of [undefined, 0, 9]) {
+  const s = Drive.create(true, 0, { difficulty, count: 3 });
+  Object.assign(s, { d: 200, v: 48, nitro: 0 });
+  const [contact, wake, active] = s.rivals;
+  Object.assign(contact, { out: true, d: 202, x: 0, v: 10 });
+  Object.assign(wake, { out: true, d: 208, x: 0, v: 48 });
+  Object.assign(active, { d: 215, x: 0, v: 48 });
+  const frozen = structuredClone(s.rivals.slice(0, 2));
+  ticks(s, 1);
+  assert.equal(s.rank, 2);
+  assert.equal(s.draftTarget, 2);
+  assert.equal(s.crash, 0);
+  assert.ok(s.v >= 48);
+  assert.deepEqual(s.rivals.slice(0, 2), frozen);
+  active.out = true;
+  ticks(s, 1);
+  assert.equal(s.rank, 1);
+  assert.equal(s.draftTarget, -1);
+  assert.equal(s.rivals.length, 3);
+}
+console.log('24 courses in both modes + drag; 10 mechanical upgrades; 7 AI profiles. Mean metres at 30 s:', distances.map(Math.round));
+
+// The extra classes must not change the quick grid (including Cometa wrapping to Brisa).
+for (let model = 0; model < 12; model++) {
+  const s = Drive.create(true, model);
+  assert.deepEqual(s.rivals.map(r => r.model), [1,2,3,4,5].map(n => (model + n) % 12));
+}
+for (const index of [2, 10, 18, 1, 9, 17]) {
+  const raid = index % 8 === 2;
+  const series = raid ? 'raid' : 'formula';
+  const models = raid ? [12, 13] : [14, 15];
+  Drive.setTrack(index);
+  const baseHeight = Drive.height(350);
+  Drive.setTrack(index, false, series);
+  const { length, first, second } = Drive.course();
+  if (raid) {
+    assert.ok(Drive.height(350) > baseHeight + 1);
+    assert.deepEqual([0, 300, 600, 900].map(d => Drive.surface(d, series)), ['arena', 'dunas', 'roca', 'grava']);
+    for (let d = 0; d < length; d++) {
+      assert.ok(Drive.height(d) > -14 && Math.abs(Drive.height(d+1) - Drive.height(d)) < 0.15);
+    }
+  } else {
+    assert.equal(Drive.surface(200, series), 'asfalto');
+    for (const x of [-5.5, 5.5]) assert.equal(Drive.surface(200, series, x), 'piano');
+  }
+  for (const [foot, side] of [[first, 1], [second, -1]]) {
+    assert.equal(Drive.ramp(foot + 30, side * 3) > 0, raid);
+    const s = rolling(foot - 2, side * 3);
+    Object.assign(s.rivals[0], { d: foot + 31, x: s.x, v: 48 });
+    ticks(s, 1);
+    assert.equal(s.draftRate > 0, !raid);
+  }
+  for (const model of models) for (const help of [true, false]) {
+    const s = Drive.create(help, model, { series, difficulty: 5 });
+    assert.ok(s.rivals.every(r => models.includes(r.model)));
+    for (let frame = 0; !s.finished && frame < 9000; frame++) {
+      ticks(s, 1, { gas: true, steer: Math.max(-1, Math.min(1, -s.x * 0.4 - s.yaw)) });
+      if (!raid) assert.ok(!s.air && !s.rivals.some(r => r.air));
+    }
+    assert.ok(s.finished && s.d === length && s.rank >= 1 && s.rank <= 6);
+  }
+}
+function terrainRun(model, d, v, input, frames, x = 0, suspension = 0) {
+  const series = model < 14 ? 'raid' : 'formula';
+  Drive.setTrack(model < 14 ? 2 : 1, false, series);
+  const s = Drive.create(false, model, { series, count: 0, tuning: { suspension } });
+  Object.assign(s, { d, v, x });
+  ticks(s, frames, input);
+  return s;
+}
+const throttle = { gas: true };
+for (const model of [12, 13]) {
+  const speeds = [50, 350, 650, 950].map(d => terrainRun(model, d, 0, throttle, 30).v);
+  assert.equal(new Set(speeds).size, 4);
+  assert.ok(terrainRun(model, 350, 40, brake, 10).v > terrainRun(model, 950, 40, brake, 10).v);
+  assert.ok(terrainRun(model, 650, 55, throttle, 20).v < terrainRun(model, 50, 55, throttle, 20).v);
+  assert.ok(terrainRun(model, 650, 55, throttle, 20, 0, 3).v > terrainRun(model, 650, 55, throttle, 20).v);
+}
+assert.ok(terrainRun(12, 350, 0, throttle, 30).v > terrainRun(13, 350, 0, throttle, 30).v);
+assert.ok(terrainRun(12, 350, 30, { gas: true, right: true }, 8).yaw > terrainRun(13, 350, 30, { gas: true, right: true }, 8).yaw);
+for (const model of [14, 15]) {
+  const fast = terrainRun(model, 100, 65, brake, 1);
+  assert.ok(65 - fast.v > 20 - terrainRun(model, 100, 20, brake, 1).v);
+  assert.ok(fast.v < terrainRun(model, 100, 65, brake, 1, 5.3).v);
+  assert.ok(terrainRun(model, 100, 65, throttle, 60).v > 65);
+}
+assert.ok(terrainRun(14, 100, 65, throttle, 60).v > terrainRun(15, 100, 65, throttle, 60).v);
+Drive.setTrack(0);
+console.log('Raid and formula: 24 finishes, surface and handling checks passed');

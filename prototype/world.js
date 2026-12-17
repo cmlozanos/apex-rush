@@ -1,10 +1,10 @@
 import * as T from './three.module.js';
 
 // Integrate curvature once; lateral offsets follow the local road normal.
-const spine=[];
+const spine=[],leadIn=40;
 export function point(d,lateral=0,up=0,branch=0){
-  d=Math.min(2778,Math.max(-40,d));
-  const a=spine[Math.floor(d)+40], delta=d-Math.floor(d);
+  d=Math.min(spine.length-1-leadIn,Math.max(-leadIn,d));
+  const a=spine[Math.floor(d)+leadIn], delta=d-Math.floor(d);
   const dx=lateral+Drive.offset(d,branch),sn=Math.sin(a.angle),cs=Math.cos(a.angle);
   return new T.Vector3(a.x+dx*cs+delta*sn,Drive.height(d)+up,a.z+dx*sn-delta*cs);
 }
@@ -20,15 +20,24 @@ const surfaces=[
   [0x211e42,0x995aff,0x51fff0]
 ];
 
-export function world(scene,index=0){
+export function world(scene,index=0,drag=false,series){
+  const raid=series==='raid',formula=series==='formula';
+  const jumps=!drag&&!formula;
+  const {length,first,second,split,join}=Drive.course();
+  const theme=index%surfaces.length,variant=Math.floor(index/surfaces.length);
+  const end=length+200,rampLength=30;
+  const offset=d=>!drag&&d>split&&d<join?Drive.offset(d,1):0;
+  const onRamp=(d,start)=>jumps&&d>=start&&d<start+rampLength;
+  const bridgeStart=drag?90:first+80,galleryStart=second+300;
   spine.length=0;
   let x=0,z=0,angle=0;
-  for(let d=-40;d<=2780;d++){
+  for(let d=-leadIn;d<=end+180;d++){
     spine.push({x,z,angle});
     angle+=Drive.curve(d+.5);
     x+=Math.sin(angle);z-=Math.cos(angle);
   }
-  const [road,kerb,rail,floor]=surfaces[index];
+  const [road,kerb,rail,floor]=raid?[0xe0a763,0xef5728,0xffdc57,0xce884a]:
+    formula?[0x40434c,0xe53936,0xffffff,0x65a156]:surfaces[theme];
   const shade=new T.Color(road).multiplyScalar(.91);
   const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
   // Keep the complete deck and silhouettes; batch optional detail independently.
@@ -69,7 +78,7 @@ export function world(scene,index=0){
   }
   // Rigid landmarks: local coordinates across, up, forward along the tangent.
   function frame(d,x){
-    const o=point(d,x),a=spine[d+40].angle,s=Math.sin(a),c=Math.cos(a);
+    const o=point(d,x),a=spine[d+leadIn].angle,s=Math.sin(a),c=Math.cos(a);
     return (u,y,t=0)=>new T.Vector3(o.x+c*u+s*t,o.y+y,o.z+s*u-c*t);
   }
   // Stack faceted rings. A zero radius closes a peak or a flat cap.
@@ -141,10 +150,112 @@ export function world(scene,index=0){
       quad(v(i,l),v(i+1,l),v(i+1,b),v(i,b),color);
     }
   }
+  // Reuse the local palette and static batches for the two alternate routes.
+  function landmark(d){
+    if(!variant||d<0||d>=length||(!drag&&d>=split-10&&d<=join+10))return;
+    if(variant===1&&d%320===35){
+      // Paired navigation spires, banded in the colours of this circuit.
+      for(const side of [-1,1]){
+        const p=frame(d,side*9);
+        profile(p,6,[[-24,1.45],[7,1,road,0x20243f],[8,1.25,rail,rail],
+          [10,.85,kerb,road],[11,1.1,rail,rail],[15,0,kerb,rail]],Math.PI/6);
+      }
+    }
+    if(variant===2&&d%360===65){
+      // Nested portals. Leave a clear approach and flight path at both jumps.
+      if(!drag&&((d>=first-20&&d<first+110)||(d>=second-20&&d<second+110)))return;
+      for(let j=0;j<3;j++)arch(d+j*5,8,12-j,kerb);
+    }
+  }
+  // The tracks are part of the sand mesh, not overlapping transparent decals.
+  const desert={
+    arena:[0xedb670,0xe8af66,0xbe8547],dunas:[0xffd38a,0xf6c47a,0xd8994d],
+    roca:[0xaf7350,0x9f6747,0x80533f],grava:[0xc99b78,0xc19573,0x90674d]
+  };
+  function desertStage(d,side,band,at,size){
+    const surface=Drive.surface(d+2.5,series,side*3);
+    const [sand,,rut]=desert[surface];
+    band(6.6,0,12,-.15,sand);band(12,-.15,31,-1.8,0xe6a75e);
+    band(31,-1.8,52,-24,0xc98c52);
+    if((d+(side>0?30:0))%60===0){
+      const h=(surface==='dunas'?10:3)+size*10;
+      const centre=58+size*18;
+      profile(at(centre),9,[[-32,43],[-3,41,0xda8c45,0xb86c38],
+        [h*.46,22,0xffc879,0xde9148],[h,0,0xffdc93,0xf0ab5d,side*12]],size);
+    }
+    if(d%20===0){
+      const p=at(7.4);
+      profile(p,4,[[-.3,.15],[.8,.13,0x412c2a,0x412c2a],[1.2,.16,rail,kerb],[1.45,0,kerb,kerb]]);
+    }
+    if(d>=0&&(d%(250+variant*25)===0||d===length)){
+      const p=at(8.5);
+      quad(p(-.09,-.3),p(.09,-.3),p(.09,6),p(-.09,6),0x382a32);
+      quad(p(0,6),p(side*2,5.7,1),p(side*1.6,1.7,1),p(0,1.1),kerb);
+      tri(p(0,5,-.08),p(side*1.7,4.4,.76),p(0,3.7,-.08),rail);
+    }
+    if(surface==='roca'&&d%10===0){
+      profile(at(14+size*5),5,[[-3,4],[2+size*4,2.5,0x996047,0x704033],[4+size*4,0,0xd38c58,0xba7246]],size);
+    }
+    target=detail;
+    const stones=surface==='grava'?3:d%15===0?1:0;
+    for(let i=0;i<stones;i++){
+      const r=.2+.35*Math.abs(Math.sin(d+i));
+      const rock=at(8+size*3+i);
+      profile((x,y,z)=>rock(x,y,z+2*Math.sin(i*5+d)),4,
+        [[-.6,r],[r*.32,r*.8,rut,0x976048],[r*.6,0,0xeabd88,rut]],i);
+    }
+    target=base;
+  }
+  function circuit(d,side,band,at){
+    const pits=side>0&&(d<180||d>=length-160);
+    const stands=side<0&&((d+40)%(450+variant*50)<185||d>=length-160);
+    band(6.6,0,10,0,0x238e86);band(10,0,10.3,0,rail);
+    band(10.3,0,15,0,pits?0x757e86:0xc9b693);
+    band(15,0,15,1,0xcdd6da);band(15,1,15,1.2,kerb);
+    band(15,0,44,-2,0x71a55b);band(44,-2,54,-25,0x487948);
+    if(pits){
+      band(16,0,16,3.8,d%15?0x293947:0xd6dfe1);
+      band(16,3.8,16,4.4,kerb);band(16,4.4,16,7,0x4f8194);
+      band(16,7,16,7.5,rail);band(14,7.5,24,7.5,0xe4ecf4);
+      if(d%15===0){
+        const p=at(16);
+        quad(p(0,0),p(7,0),p(7,7.5),p(0,7.5),0x8b99a6);
+      }
+    }else if(stands){
+      band(16,0,16,2,0x606977);band(16,2,28,10,0x304a68);
+      band(28,10,28,14,0x9baec1);band(28,14,14,12,0x425369);
+      band(14,12,14,12.55,d%20?rail:kerb);
+      target=detail;
+      for(let row=0;row<6;row++){
+        const u=16+2*row,y=2+row*4/3;
+        band(u,y,u,y+.8,[0xffca47,0xe65449,0x86c7dc,rail][(row+d/5)&3]);
+      }
+      target=base;
+    }else if(d%40===0){
+      const p=at(30+4*Math.sin(d));
+      profile(p,5,[[-3,.6],[4,.45,0x73513b,0x462f29]]);
+      profile(p,7,[[2,2],[5,5,0x326b47,0x214f45],[9+2*Math.sin(d),0,0x66993f,0x458245]],d);
+    }
+  }
+  function startGantry(d){
+    const p=frame(d,0);
+    for(const side of [-1,1]){
+      profile(frame(d,side*7.8),4,[[-1,.55],[8,.55,0xced5df,0x5f7384],[8,0,rail,rail]]);
+    }
+    quad(p(-8,5),p(8,5),p(8,8),p(-8,8),0x20283a);
+    quad(p(-8,8),p(8,8),p(8,8,1),p(-8,8,1),0x738695);
+    for(let i=-2;i<=2;i++)for(const y of [5.7,6.8]){
+      const x=i*1.15;
+      for(let j=0;j<8;j++){
+        const v=k=>p(x+.39*Math.cos(k*Math.PI/4),y+.39*Math.sin(k*Math.PI/4),-.08);
+        tri(p(x,y,-.08),v(j),v(j+1),0xfb4033);
+      }
+    }
+  }
   function landscape(d,side,bridge,cuts){
     target=base;
     // Follow the outer envelope of both branches, including their junctions.
-    const edge=t=>Drive.offset(d+t,1);
+    const edge=t=>offset(d+t);
     const v=(t,x,y)=>point(d+t,side*(edge(t)+x),y);
     function band(x,y,u,h,color){
       for(let j=1;j<cuts.length;j++){
@@ -152,12 +263,14 @@ export function world(scene,index=0){
         quad(v(a,x,y),v(b,x,y),v(b,u,h),v(a,u,h),color);
       }
     }
-    const x=edge(0),wave=Math.sin(d*1.37+side*7),size=.5+.5*wave;
+    const x=edge(0),wave=Math.sin(d*1.37+side*7+variant*2.1),size=.5+.5*wave;
     const at=u=>frame(d,side*(x+u));
-    const section=Math.floor(d/200);
+    if(raid)return desertStage(d,side,band,at,size);
+    if(formula)return circuit(d,side,band,at);
+    const section=Math.floor(d/200)+variant;
     // Vertical fascia shares the exact outer boundary of the deck.
     band(6.6,0,6.6,-1.1,0x20243f);
-    if(index===0){ // Costa Esmeralda: cable stays, headlands and a lit gallery.
+    if(theme===0){ // Costa Esmeralda: cable stays, headlands and a lit gallery.
       if(bridge){
         band(7,1,7,1.25,0xff8854);
         if(d%90===0){
@@ -170,7 +283,7 @@ export function world(scene,index=0){
           target=base;
           if(side===1)band(-8,12,8,12,0xff7346);
         }
-      }else if(d>=1850&&d<2050){
+      }else if(!drag&&d>=galleryStart&&d<galleryStart+200&&!x){
         band(6.6,.82,6.6,7,0x292044);band(6.53,2,6.53,2.17,0xff49b1);
         if(side===1){
           band(-6.7,7,6.7,7,0x191737);
@@ -186,7 +299,7 @@ export function world(scene,index=0){
         profile(at(side<0?49:84),7,[[-32,29],[h*.7,18,0xd88767,0x82556a],
           [h*.77,17,0xffca88,0xd58773],[h,0,0x429c75,0x216771,6]],wave);
       }
-    }else if(index===1){ // Neon City: stepped skyline and elevated cross streets.
+    }else if(theme===1){ // Neon City: stepped skyline and elevated cross streets.
       band(6.6,0,25,-.2,0x343054);band(25,-.2,28,-24,0x21203d);
       if(d%20===0)city(d,side,x+16+size*6,6,12+Math.floor(36*size));
       if(d%45===0)city(d,side,x+46,11,46+Math.floor(48*size));
@@ -197,7 +310,7 @@ export function world(scene,index=0){
           quad(v(0,-19,y),v(0,19,y),v(0,19,h),v(0,-19,h),color);
         }
       }
-    }else if(index===2){ // Red Canyon: eroded strata, freestanding buttes and rock bridges.
+    }else if(theme===2){ // Red Canyon: eroded strata, freestanding buttes and rock bridges.
       band(6.6,0,33,-1,0xe99658);band(33,-1,41,-28,0xac5335);
       target=detail;
       if(d%15===0)profile(at(9+size*2),5,[[-1,1.6],[.6+size,1,0xbc5031,0x903435],[1+size,0,0xffab68,0xe57842]],wave);
@@ -211,7 +324,7 @@ export function world(scene,index=0){
           [h,0,0xffbc71,0xf6914a]],wave);
       }
       if(side===1&&d%300===60&&!x)arch(d,6,10,0xb94e32);
-    }else if(index===3){ // Frozen Peaks: glacier shelves, snow line and layered firs.
+    }else if(theme===3){ // Frozen Peaks: glacier shelves, snow line and layered firs.
       band(6.6,0,12,.5,0xf4ffff);band(12,.5,39,-4,0xbadbee);band(39,-4,48,-30,0x86aecf);
       if(d%45===0){
         const h=32+54*size;
@@ -226,7 +339,7 @@ export function world(scene,index=0){
           profile(p,5,[[y,r],[y+h*.13,r*.83,0x28637b,0x173254],[y+h*.5,0,0xffffff,0x97d0ed]]);
         }
       }
-    }else if(index===4){ // Volcano Island: basalt columns and incandescent calderas.
+    }else if(theme===4){ // Volcano Island: basalt columns and incandescent calderas.
       if(d%10===0){
         target=d%20?detail:base;
         const h=1+size**3*(section%2?14:5);
@@ -251,7 +364,7 @@ export function world(scene,index=0){
           tri(p(u,y),p(u+1,y+1),p(u,y+3),i%2?0xffca32:0xff4518);
         }
       }
-    }else if(index===5){ // Jungle Rush: floodplain, umbrella crowns and terraced ruins.
+    }else if(theme===5){ // Jungle Rush: floodplain, umbrella crowns and terraced ruins.
       band(6.6,0,25,-1,0x418444);band(25,-1,38,-26,0x1a493a);
       if(d%15===0){
         const p=at(17+size*5),h=10+9*size;
@@ -267,7 +380,7 @@ export function world(scene,index=0){
             [y+5,r,0xc4ad64,0x789546],[y+5,0,0x609041,0x40713e]],Math.PI/4);
         }
       }
-    }else if(index===6){ // Sky Circuit: suspended viaduct and striped hot-air balloons.
+    }else if(theme===6){ // Sky Circuit: suspended viaduct and striped hot-air balloons.
       band(6.6,0,8,-.7,0xe7fbff);band(8,-.7,8,-1.6,0x3976ba);
       if(d%40===0&&side===1&&!x)arch(d,4,12,0xf4fcff);
       if(d%65===0){
@@ -305,14 +418,14 @@ export function world(scene,index=0){
   // inner edges start at a common vertex before the first separated sample.
   const coarse=[0,5],fine=[0,2,5],metres=[0,1,2,3,4,5];
   function sections(d){
-    const split=Drive.offset(d,1)>=6.6;
-    if((d>=400&&d<430)||(d>=1550&&d<1580)||split!==(Drive.offset(d+5,1)>=6.6))return metres;
+    const separated=offset(d)>=6.6;
+    if(onRamp(d,first)||onRamp(d,second)||separated!==(offset(d+5)>=6.6))return metres;
     const bend=Math.abs(Drive.curve(d+2.5));
     const grade=Math.abs(Drive.height(d+5)-Drive.height(d))/5;
-    return bend>.005||grade>.075||Drive.offset(d,1)>0?fine:coarse;
+    return bend>.005||grade>.075||offset(d)>0?fine:coarse;
   }
   const rampCuts=[1,1.75,2.5,3.25,4,4.75,5.5];
-  function ramp(d,side,t){
+  function ramp(d,side,t,foot){
     const v=(m,u)=>point(m,side*u,Drive.ramp(m,side*u));
     const paint=d%10?0xff9933:0xff5a32;
     for(let i=0;i<6;i++){
@@ -325,34 +438,40 @@ export function world(scene,index=0){
       }else{
         tri(a,b,e,t-d===row-1?0xffffed:paint);tri(b,c,e,t-d===row?0xffffed:paint);
       }
-      if(t===429||t===1579)quad(e,c,point(t+1,side*r),point(t+1,side*l),0x842d32);
+      if(t+1===foot+rampLength)quad(e,c,point(t+1,side*r),point(t+1,side*l),0x842d32);
     }
     for(const u of [1,5.5]){
       const a=point(t,side*u),b=point(t+1,side*u);
-      if(t===400||t===1550)tri(a,b,v(t+1,u),kerb);
+      if(t===foot)tri(a,b,v(t+1,u),kerb);
       else quad(a,b,v(t+1,u),v(t,u),kerb);
     }
   }
   function deck(d,side,cuts){
-    const asphalt=d%10?shade:road;
-    const jump=side===1?d>=400&&d<430:d>=1550&&d<1580;
+    const soil=raid?desert[Drive.surface(d+2.5,series,side*3)]:null;
+    const asphalt=raid?soil[d%10?1:0]:d%10?shade:road;
+    const stripe=d%10?kerb:0xfff8ee;
+    const piano=formula&&Drive.surface(d+2.5,series,side*5)==='piano';
+    const line=piano?4.84:5.74,edge=piano?5:5.94;
+    const foot=side===1?first:second;
+    const jump=onRamp(d,foot);
     const dash=d%15===0;
     for(let j=1;j<cuts.length;j++){
       const t=d+cuts[j-1],next=d+cuts[j];
-      const a=Drive.offset(t,1),b=Drive.offset(next,1);
+      const a=offset(t),b=offset(next);
       const p=(u,y=0)=>point(t,side*(a+u),y);
       const q=(u,y=0)=>point(next,side*(b+u),y);
       const strip=(l,r,color)=>quad(p(l),p(r),q(r),q(l),color);
       const wall=(u,y,h,color)=>quad(p(u,y),p(u,h),q(u,h),q(u,y),color);
       const separate=Math.min(a,b)>=6.6;
       if(separate){
-        strip(-6.6,-5.94,d%10?kerb:0xfff8ee);
-        strip(-5.94,-5.74,0xfffadd);
-        wall(-6.6,-1.1,0,0x20243f);wall(-6.6,0,.68,0x252c4a);wall(-6.6,.68,.82,rail);
+        strip(-6.6,-edge,raid?soil[1]:stripe);
+        strip(-edge,-line,raid?soil[2]:0xfffadd);
+        wall(-6.6,-1.1,0,raid?soil[2]:0x20243f);
+        if(!raid){wall(-6.6,0,.68,0x252c4a);wall(-6.6,.68,.82,rail);}
       }
       // Stitch changes of cross section with a fan, never a second asphalt layer.
       function inside(offset){
-        return offset>=6.6?[-6.6,-5.94,-5.74]:[-offset];
+        return offset>=6.6?[-6.6,-edge,-line]:[-offset];
       }
       const left=inside(a),right=inside(b);
       if(left.length!==right.length){
@@ -361,49 +480,61 @@ export function world(scene,index=0){
         for(let k=1;k<right.length;k++)tri(q(right[k-1]),q(right[k]),p(left[0]),asphalt);
       }
       // Match every lip and foot vertex to the adjoining flat cross section.
-      const foot=side===1?400:1550;
-      if(next===foot||t===foot+30){
+      if(jumps&&(next===foot||t===foot+rampLength)){
         const flat=next===foot?p:q,lip=next===foot?q:p;
         tri(flat(0),lip(0),lip(1),asphalt);
         tri(flat(0),flat(1.98),lip(1),asphalt);
         tri(flat(1.98),flat(2.09),lip(1),asphalt);
         for(let k=1;k<rampCuts.length;k++)tri(flat(2.09),lip(rampCuts[k-1]),lip(rampCuts[k]),asphalt);
-        quad(flat(2.09),flat(5.74),lip(5.74),lip(5.5),asphalt);
+        if(raid){
+          tri(flat(2.09),flat(3.75),lip(5.5),asphalt);
+          tri(flat(3.75),flat(3.86),lip(5.5),asphalt);
+        }
+        quad(flat(raid?3.86:2.09),flat(line),lip(line),lip(5.5),asphalt);
       }else{
         const end=jump?1:1.98;
         quad(p(left[left.length-1]),p(end),q(end),q(right[right.length-1]),asphalt);
         if(jump){
-          ramp(d,side,t);strip(5.5,5.74,asphalt);
+          ramp(d,side,t,foot);strip(5.5,line,asphalt);
         }else{
-          strip(1.98,2.09,dash?0xe9ecf7:asphalt);strip(2.09,5.74,asphalt);
+          strip(1.98,2.09,raid?soil[2]:dash&&!formula?0xe9ecf7:asphalt);
+          if(raid){
+            strip(2.09,3.75,asphalt);strip(3.75,3.86,soil[2]);strip(3.86,line,asphalt);
+          }else strip(2.09,line,asphalt);
         }
       }
-      strip(5.74,5.94,0xfffadd);strip(5.94,6.6,d%10?kerb:0xfff8ee);
+      strip(line,edge,raid?soil[2]:0xfffadd);strip(edge,6.6,raid?soil[1]:stripe);
+      if(raid||formula)continue;
       wall(6.6,0,.68,0x252c4a);wall(6.6,.68,.82,d%20?rail:0xf6faf7);
     }
-    if(d%30===0&&Math.sign(Drive.curve(d))===-side){
-      const sign=(u,y,t=0)=>point(d+t,side*(Drive.offset(d,1)+u),y);
+    if(!raid&&!formula&&d%30===0&&Math.sign(Drive.curve(d))===-side){
+      const sign=(u,y,t=0)=>point(d+t,side*(offset(d)+u),y);
       quad(sign(6.8,.75),sign(9,.75),sign(9,2.6),sign(6.8,2.6),0x162247);
       for(const y of [.9,2.45])quad(sign(8.9,y,-.08),sign(8.1,y,-.08),sign(6.9,1.7,-.08),sign(7.7,1.7,-.08),0xffee44);
     }
   }
-  for(let d=-40;d<2600;d+=5){
+  let detailStart=-leadIn;
+  for(let d=-leadIn;d<end;d+=5){
     const cuts=sections(d);
     target=base;
     deck(d,-1,cuts);deck(d,1,cuts);
-    if(d===2400||d===0){
+    if(!raid&&!formula)landmark(d);
+    if(formula&&d===0)startGantry(d);
+    else if(d===length||d===0){
       for(let i=-6;i<6;i++)for(let j=0;j<2;j++){
         quad(point(d,i,5+j),point(d,i+1,5+j),point(d,i+1,6+j),point(d,i,6+j),(i+j)%2?0xffffff:0x151c31);
       }
     }
-    const bridge=index===0&&d>=480&&d<750;
+    const bridge=theme===0&&d>=bridgeStart&&d<bridgeStart+270&&!offset(d)&&!offset(d+5);
     landscape(d,-1,bridge,cuts);landscape(d,1,bridge,cuts);
-    if((d+45)%50===0||d===2595)flush(detail,d===2595?2560:d-45,d+5);
-    if((d+45)%100===0||d===2595)flush(base);
+    if(d+5-detailStart===50||d+5===end){
+      flush(detail,detailStart,d+5);detailStart=d+5;
+    }
+    if((d+5+leadIn)%100===0||d+5===end)flush(base);
   }
   if(floor!==undefined){
-    const plane=new T.Mesh(new T.PlaneGeometry(4000,5000),new T.MeshBasicMaterial({color:floor}));
-    plane.rotation.x=-Math.PI/2;plane.position.set(0,-16,-1200);scene.add(plane);
+    const plane=new T.Mesh(new T.PlaneGeometry(end+1600,end+1600),new T.MeshBasicMaterial({color:floor}));
+    plane.rotation.x=-Math.PI/2;plane.position.set(0,-16,-length/2);scene.add(plane);
   }
   // Distances are longitudinal metres. No geometry or buffer updates during play.
   return function update(d,level){

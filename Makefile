@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 .PHONY: help install run check browser compare
 help:
-	@echo 'install: verificar Python 3 | run: jugar en localhost:4196 | check: modelo y recursos | browser: carrera con servidor activo | compare: prototipos | bundle: actualizar huella PWA | check-3d: modelo | browser-3d: pruebas con servidor activo | tablets: matriz de pantallas'
+	@echo 'install: verificar Python 3 | run: jugar en localhost:4196 | check: modelo y recursos | browser: carrera con servidor activo | compare: prototipos | bundle: actualizar huella PWA | check-3d: modelo | browser-3d: pruebas con servidor activo | cups: copas sin conexión | tablets: matriz de pantallas'
 install:
 	python3 -c 'import http.server'
 run: install
@@ -21,14 +21,20 @@ bundle:
 check-3d:
 	python3 tools/bundle.py
 	node tests/physics.cjs
+	node --experimental-default-type=module tests/events.mjs
+	node --experimental-default-type=module tests/progress.mjs
 	node --experimental-default-type=module tests/geometry.mjs
 	@for f in prototype/*.js; do node --input-type=module --check < "$$f" || exit 1; done
 browser-3d:
 	node tests/updates.cjs
+	node tests/career.cjs
 	node tests/drive.cjs
 	node tests/stunts.cjs
 	node tests/graphics.cjs
 
-.PHONY: tablets
+.PHONY: cups tablets
+cups:
+	node tests/cups.cjs
+
 tablets:
 	node tests/tablets.cjs

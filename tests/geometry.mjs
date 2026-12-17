@@ -21,7 +21,7 @@ function inspect(root,label){
     }
   });
 }
-for(let m=0;m<12;m++){
+for(let m=0;m<16;m++){
   let previous=0;
   for(let level=-1;level<=3;level++){
     const body=car(T,Drive.cars[m].color,m,level);
@@ -35,22 +35,25 @@ for(let m=0;m<12;m++){
     assert.ok(pose.bank<0&&Math.abs(Math.tan(pose.pitch)-(Drive.height(1565+axle)-Drive.height(1565-axle))/(2*axle)-Drive.ramp(1580,-3)/30)<.002);
   }
 }
-console.log('60 vehicle meshes',triangles);
-for(let i=0;i<8;i++){
-  Drive.setTrack(i);
-  const root=new T.Group(),update=world(root,i);
+console.log('80 vehicle meshes',triangles);
+for(let n=0;n<30;n++){
+  const series=n<24?'':n<27?'raid':'formula';
+  const i=n<24?n:(series==='raid'?2:1)+(n%3)*8;
+  Drive.setTrack(i,false,series);
+  const {length,split,join}=Drive.course();
+  const root=new T.Group(),update=world(root,i,false,series);
   inspect(root,'track '+i);
   // Check for missing asphalt and overhead intrusions through both branches.
   const ray=new T.Raycaster();ray.far=4;
-  for(let d=0;d<2400;d+=7){
-    for(const branch of d>=800&&d<1200?[-1,1]:[0])for(const x of [-3,0,3]){
+  for(let d=0;d<length;d+=7){
+    for(const branch of d>=split&&d<join?[-1,1]:[0])for(const x of [-3,0,3]){
       const origin=point(d+.35,x,3+Drive.ramp(d+.35,x),branch);
       ray.set(origin,new T.Vector3(0,-1,0));
       const hit=ray.intersectObjects(root.children,false)[0];
       assert.ok(hit&&Math.abs(hit.distance-3)<.08,`track ${i} d=${d} x=${x} hit=${hit?.distance}`);
     }
   }
-  for(let d=0;d<=2400;d+=25){
+  for(let d=0;d<=length;d+=25){
     update(d,0);const low=root.children.filter(o=>o.visible).length;
     update(d,3);assert.ok(root.children.filter(o=>o.visible).length>=low);
   }
@@ -67,4 +70,4 @@ for(let i=0;i<120;i++)q.frame(16);
 assert.equal(q.level,1);q.select('3');
 for(let i=0;i<120;i++)q.frame(60);
 assert.equal(q.level,3);
-console.log('8 tracks, total triangles checked:',triangles);
+console.log('24 tracks + 6 special stages, total triangles checked:',triangles);

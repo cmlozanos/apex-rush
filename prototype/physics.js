@@ -2,8 +2,8 @@
   'use strict';
 
   function offset(d, branch) {
-    if (!branch || d <= 800 || d >= 1200) return 0;
-    return branch * 16 * Math.sin(Math.PI * (d - 800) / 400) ** 2;
+    if (straight || !branch || d <= layout.split || d >= layout.join) return 0;
+    return branch * 16 * Math.sin(Math.PI * (d - layout.split) / 400) ** 2;
   }
 
   // Signed turns per lap, heading amplitude, secondary turns, hill amplitudes and frequencies.
@@ -17,32 +17,65 @@
     [-2, 0.58, 6, 10, 4, 2, 7],  // Sky Circuit
     [2, 0.55, 5, 5, 2, 3, 5]     // Galaxy Speedway
   ];
-  let track = tracks[0];
+  let track, layout, straight, trackDrag, series, trackSeries;
 
-  function setTrack(index) {
-    if (!Number.isInteger(index) || !tracks[index]) throw new RangeError('Invalid track');
-    track = tracks[index];
+  function setTrack(index, drag = false, category = '') {
+    if (!Number.isInteger(index) || index < 0 || index >= 24) throw new RangeError('Invalid track');
+    const variant = Math.floor(index / 8), theme = index % 8;
+    track = tracks[theme].slice();
+    if (variant) track[1] = Math.min(0.59, track[1]);
+    // Alternate routes change turn sequence and crest placement, not just scale.
+    if (variant === 1) {
+      track[0] *= -1;
+      track[2] += 2;
+      track[4] += 1;
+    } else if (variant === 2) {
+      track[0] += Math.sign(track[0]);
+      track[2] += 3;
+      track[6] += 2;
+    }
+    straight = trackDrag = drag;
+    series = trackSeries = category;
+    const split = 800 + variant * (150 + 15 * theme);
+    layout = Object.freeze({
+      length: 2400 + variant * (500 + 35 * theme),
+      first: 400 + variant * (55 + 5 * theme),
+      second: 1550 + variant * (340 + 25 * theme),
+      split, join: split + 400
+    });
   }
+  setTrack(0);
 
   // Differentiate a bounded heading so the integrated road never spirals.
   function curve(d) {
-    const k = track[0] * Math.PI / 1200;
-    const k2 = track[2] * Math.PI / 1200;
+    if (straight) return 0;
+    const k = track[0] * Math.PI / (layout.length / 2);
+    const k2 = track[2] * Math.PI / (layout.length / 2);
     return track[1] * k * Math.cos(k * d) + 0.12 * k2 * Math.cos(k2 * d);
   }
 
   function height(d) {
-    return track[3] * Math.sin(d * Math.PI / (1200 / track[4])) +
-      track[5] * Math.sin(d * Math.PI / (1200 / track[6]));
+    if (straight) return 0;
+    // Sinusoidal crests meet the neighbouring sectors with zero slope.
+    const dunes = surface(d) === 'dunas' ? 1.4 * Math.sin(d * Math.PI / 100) ** 2 : 0;
+    return dunes + track[3] * Math.sin(d * Math.PI / (layout.length / 2 / track[4])) +
+      track[5] * Math.sin(d * Math.PI / (layout.length / 2 / track[6]));
+  }
+
+  const terrain = ['arena', 'dunas', 'roca', 'grava'];
+  function surface(d, category = series, x = 0) {
+    if (category === 'raid') return terrain[Math.floor(Math.max(0, d) / 300) % 4];
+    if (category === 'formula' && Math.abs(x) >= 5) return 'piano';
+    return 'asfalto';
   }
 
   function ramp(d, x) {
-    if (x >= 1 && x <= 5.5 && d >= 400 && d <= 430) return (d - 400) / 12;
-    if (x >= -5.5 && x <= -1 && d >= 1550 && d <= 1580) return (d - 1550) / 12 * (1 + 0.35 * ((x + 1) / 4.5) ** 2);
-    return 0;
+    if (straight || series === 'formula') return 0;
+    const start = x > 0 ? layout.first : layout.second;
+    if (Math.abs(x) < 1 || Math.abs(x) > 5.5 || d < start || d > start + 30) return 0;
+    return (d - start) / 12 * (x > 0 ? 1 : 1 + 0.35 * ((x + 1) / 4.5) ** 2);
   }
 
-  const finish = 2400;
   const paces = [42, 44, 46, 48, 54];
 
   const thrust = [0, 1, 1.08, 1.16, 1.24];
@@ -65,22 +98,59 @@
     car('Titán', 0x598246, 62, 65, 82, 63, 73, 100, 92),
     car('Volcán', 0xff8124, 65, 84, 72, 90, 74, 82, 100),
     car('Fantasma', 0xd5e9ff, 79, 96, 84, 61, 88, 61, 63),
-    car('Cometa', 0xff3070, 95, 78, 97, 46, 60, 45, 50)
+    car('Cometa', 0xff3070, 95, 78, 97, 46, 60, 45, 50),
+    car('Duna Norte', 0xf6b533, 68, 72, 89, 58, 65, 98, 86),
+    car('Zarpa', 0xfe5428, 80, 84, 69, 92, 76, 72, 99),
+    car('Vórtice', 0x2456ff, 100, 94, 91, 42, 82, 49, 40),
+    car('Cénit', 0x12ddb0, 94, 96, 100, 38, 85, 53, 43)
   ];
 
-  function create(assisted, model = 0) {
+  const profiles = [
+    { name: 'Vega', skill: 0.89, pass: 16, boostAt: 280, lane: -3 },
+    { name: 'Nico', skill: 0.76, pass: 10, boostAt: 410, lane: 3 },
+    { name: 'Luna', skill: 0.94, pass: 19, boostAt: 550, lane: -2.5 },
+    { name: 'Axel', skill: 0.81, pass: 12, boostAt: 180, lane: 2.6 },
+    { name: 'Kira', skill: 0.98, pass: 14, boostAt: 680, lane: -3.5 },
+    { name: 'Leo', skill: 0.73, pass: 9, boostAt: 350, lane: 3.5 },
+    { name: 'Sol', skill: 0.86, pass: 18, boostAt: 460, lane: 2.2 }
+  ];
+
+  function level(value, max) {
+    if (!Number.isInteger(value) || value < 0 || value > max) throw new RangeError('Invalid level');
+    return value;
+  }
+
+  const parts = ['engine', 'gear', 'tyres', 'suspension', 'aero', 'turbo', 'tank', 'brakes', 'chassis', 'weight'];
+
+  function create(assisted, model = 0, options = {}) {
     if (!Number.isInteger(model) || !cars[model]) throw new RangeError('Invalid model');
+    const { difficulty, count = 5, assistance = assisted ? 3 : 0, tuning = {}, free = false, drag = trackDrag } = options;
+    if (difficulty !== undefined) level(difficulty, 9);
+    level(count, 5);
+    level(assistance, 3);
+    const setup = {};
+    for (const part of parts) setup[part] = level(tuning[part] ?? 0, 3);
+    straight = drag;
+    series = options.series ?? trackSeries;
+    const pool = series === 'raid' ? 12 : series === 'formula' ? 14 : 0;
     return {
+      difficulty, assistance, tuning: setup, free, drag, series,
       assisted, model, d: 0, x: 0, v: 0, yaw: 0, roll: 0, spin: 0, air: 0,
-      drift: false, nitro: 1, boost: 0, boostTail: 0, momentum: 0, rank: 6, time: 0, finished: false,
+      drift: false, nitro: 1, boost: 0, boostTail: 0, momentum: 0, rank: count + 1, time: 0, finished: false,
       draft: 0, draftTarget: -1, draftRate: 0,
       crash: 0, branch: 0, vertical: 0,
       syncWindow: false, nitroDown: false, brakeDown: false, fullTap: false,
       boostTicks: 0, brakeAge: 1, spinTime: 0, flight: 0, barrel: false,
-      rivals: paces.map((_, i) => ({
-        model: (model + i + 1) % cars.length,
-        d: 9 * (i + 1), x: i % 2 ? 3 : -3, v: 0, branch: 0
-      }))
+      rivals: paces.slice(0, count).map((_, i) => {
+        const profile = (i + model) % profiles.length;
+        return {
+          model: pool + (model + i + 1) % (pool ? 2 : 12),
+          profile, name: profiles[profile].name,
+          d: 9 * (i + 1), x: i % 2 ? 3 : -3, v: 0, branch: 0, out: false,
+          air: 0, vertical: 0, flight: 0, barrel: false, roll: 0, boost: 0, nitro: 1,
+          draftRate: 0, passing: 0, mistake: false, nextBoost: profiles[profile].boostAt
+        };
+      })
     };
   }
 
@@ -95,7 +165,7 @@
 
   function advance(car, distance) {
     car.d = Math.max(0, car.d + distance);
-    if (car.d >= 800 && car.d < 1200) {
+    if (!straight && car.d >= layout.split && car.d < layout.join) {
       if (!car.branch) car.branch = car.x < 0 ? -1 : 1;
     } else car.branch = 0;
   }
@@ -106,12 +176,12 @@
 
   function suspension(s, previous, oldX, dt) {
     const ground = ramp(s.d, s.x);
-    const lip = previous <= 430 && s.d > 430 ? 430 : previous <= 1580 && s.d > 1580 ? 1580 : 0;
-    if (lip && ramp(lip, s.x) && s.air === ramp(previous, oldX)) {
+    const lip = previous <= layout.first + 30 ? layout.first + 30 : layout.second + 30;
+    if (previous <= lip && s.d > lip && ramp(lip, s.x) && s.air === ramp(previous, oldX)) {
       s.air = ramp(lip, s.x);
-      s.vertical = s.v * s.air / 30 * (1 + (cars[s.model].jump - 75) / 100);
+      s.vertical = s.v * s.air / 30 * (1 + (cars[s.model].jump - 75) / 100 + (s.tuning?.suspension ?? 0) * 0.08);
       s.flight = (s.vertical + Math.sqrt(s.vertical ** 2 + 2 * 9.81 * s.air)) / 9.81;
-      s.barrel = lip === 1580;
+      s.barrel = lip === layout.second + 30;
       if (s.barrel) s.roll = 0;
       dt *= (s.d - lip) / (s.d - previous);
     }
@@ -132,22 +202,50 @@
     }
   }
 
-  function steer(s, turn, dt) {
+  // Arcade coefficients: loose surfaces trade traction for slip and rolling loss.
+  const loose = {
+    arena: { grip: 0.67, loss: 5, rough: 0.2 },
+    dunas: { grip: 0.55, loss: 8, rough: 0.7 },
+    roca: { grip: 0.78, loss: 4, rough: 1 },
+    grava: { grip: 0.83, loss: 2, rough: 0.45 }
+  };
+  const road = { grip: 1, speed: 0, rough: 0 };
+
+  function handling(car) {
+    const ground = surface(car.d, series, car.x);
+    if (series === 'raid') {
+      const soil = loose[ground], four = car.model === 12;
+      const grip = soil.grip + (four ? 0.14 : 0);
+      const rough = soil.rough * (four ? 0.65 : 1) / (1 + (car.tuning?.suspension ?? 0) * 0.3);
+      return { grip, rough, speed: -soil.loss - rough * 3 + (four ? 0 : 2) };
+    }
+    if (series === 'formula') {
+      const kerb = ground === 'piano';
+      const load = Math.min(1, (car.v / 70) ** 2) * (car.model === 15 ? 0.45 : 0.32);
+      const grip = (kerb ? 0.65 : 1) * (1 + load);
+      return { grip, rough: kerb ? 0.6 : 0,
+        speed: (car.model === 15 ? 17 : 20) - (kerb ? 12 : 0) };
+    }
+    return road;
+  }
+
+  function steer(s, turn, dt, feel) {
     const bend = curve(s.d) * s.v;
-    const centering = s.assisted && !turn ? -s.x * 0.055 : 0;
+    const centering = s.assistance && !turn ? -s.x * 0.055 * (s.assistance / 3) : 0;
     const stats = cars[s.model];
     const guide = s.drift && !turn ? bend * 0.34 : 0;
     const target = turn * (s.drift ? 0.33 + (stats.drift - 75) * 0.003 : 0.2) + centering + guide;
-    const response = 7 + (stats.grip - 75) * 0.06;
-    s.yaw += ((target - s.yaw) * response - (s.assisted ? 0 : bend)) * dt;
+    const response = (7 + s.tuning.tyres * 0.6 + (stats.grip - 75) * 0.06) * feel.grip;
+    s.yaw += ((target - s.yaw) * response - bend * (1 - s.assistance / 3)) * dt;
     if (!s.barrel) s.roll += ((bend - s.yaw * 3) * 0.16 - s.roll) * 6 * dt;
+    if (feel.rough && !s.air) s.roll += feel.rough * Math.sin(s.d * 0.8) * s.v * 0.035 * dt;
     s.x += Math.sin(s.yaw) * s.v * dt;
     if (Math.abs(s.x) > 5.5) {
       const side = Math.sign(s.x);
       s.x = side * 5.5;
       if (Math.abs(s.yaw) > 0.12 && s.v > 25) {
-        s.crash = s.assisted ? 0.45 : 0.75;
-        s.v *= 0.45 + (stats.strength - 75) * 0.005;
+        s.crash = 0.75 - 0.1 * s.assistance;
+        s.v *= 0.45 + (stats.strength - 75) * 0.005 + s.tuning.chassis * 0.05;
         s.drift = false;
       }
       s.yaw = -side * Math.sign(s.v) * 0.06;
@@ -162,8 +260,8 @@
     const rear = gap >= 0 ? a : b;
     const front = rear === a ? b : a;
     const impact = Math.max(0, rear.v - front.v);
-    const rearMass = cars[rear.model].strength;
-    const frontMass = cars[front.model].strength;
+    const rearMass = cars[rear.model].strength + (rear.tuning?.chassis ?? 0) * 6;
+    const frontMass = cars[front.model].strength + (front.tuning?.chassis ?? 0) * 6;
     const impulse = 1.3 * impact / (rearMass + frontMass);
     rear.v -= impulse * frontMass;
     front.v += impulse * rearMass;
@@ -180,22 +278,96 @@
     return true;
   }
 
+  // Decide from visible traffic, never the player's rank or distance to the leader.
+  function planRival(s, r) {
+    const p = profiles[r.profile];
+    const skill = p.skill * (0.55 + s.difficulty * 0.05);
+    let ahead = null;
+    r.draftRate = 0;
+    function observe(other) {
+      if (other === r || other.out || other.branch !== r.branch) return;
+      const gap = other.d - r.d;
+      if (gap <= 0 || gap > 35) return;
+      if (!r.air && !r.flight) r.draftRate = Math.max(r.draftRate, draftRate(r, other));
+      if (!ahead || other.d < ahead.d) ahead = other;
+    }
+    observe(s);
+    s.rivals.forEach(observe);
+    // Repeatable late corrections: less frequent and shorter for skilled drivers.
+    const period = 6 + 6 * skill;
+    r.mistake = (s.time + r.profile * 1.3) % period > period - (1 - skill);
+    if (r.mistake) {
+      r.lane = -p.lane * 0.4;
+      r.passing = 0;
+    } else if (ahead && ahead.d - r.d < p.pass && r.v >= ahead.v - 1) {
+      if (!r.passing) r.passing = ahead.x > 0 ? -3 : 3;
+      r.lane = r.passing;
+    } else {
+      r.passing = 0;
+      r.lane = ahead && ahead.d - r.d > p.pass ? ahead.x : p.lane;
+    }
+    // Lift at the driver's chosen pace instead of spending the entire tank at once.
+    const attack = handling(r).speed + 34 + 1.9 * s.difficulty + 5 * p.skill;
+    if (r.mistake || r.v >= attack + 4) r.boost = 0;
+    if (!r.boost && !r.mistake && r.nitro > 0.3 && r.v > 25 && r.v < attack &&
+        (r.d >= r.nextBoost || r.passing)) {
+      r.boost = skill > 0.8 ? 2 : 1;
+      r.nextBoost = r.d + p.boostAt;
+    }
+  }
+
   function opponents(s, dt) {
+    const quick = s.difficulty === undefined;
+    if (!quick) for (const r of s.rivals) if (!r.out) planRival(s, r);
     s.rivals.forEach((r, i) => {
+      if (r.out) return;
+      const previous = r.d, oldX = r.x;
       const stats = cars[r.model];
-      const lane = (i % 2 ? 3 : -3) + curve(r.d + 20) * 95;
-      r.x += (lane - r.x) * (0.5 + stats.grip / 50) * dt;
-      const pace = paces[i] - (s.assisted ? 0.35 : 0) + (stats.speed - 75) * 0.012 + routeSpeed(r) - 400 * Math.abs(curve(r.d));
-      r.v += clamp(pace - r.v, -12 * dt, (8.5 + stats.accel / 50) * dt);
+      const feel = handling(r);
+      const lane = quick ? (i % 2 ? 3 : -3) : r.lane;
+      const aim = clamp(lane + curve(r.d + 20) * 95, -5.5, 5.5);
+      r.x += (aim - r.x) * (0.5 + stats.grip / 50) * feel.grip * dt;
+      const skill = profiles[r.profile].skill;
+      const base = quick ? paces[i] - (s.assisted ? 0.35 : 0) : 32 + 1.6 * s.difficulty + 4 * skill;
+      const pace = base + feel.speed + (stats.speed - 75) * 0.012 + routeSpeed(r) - 400 * Math.abs(curve(r.d)) / feel.grip;
+      const accel = quick ? 8.5 + stats.accel / 50 : 6 + s.difficulty * 0.5 + stats.accel / 50;
+      if (r.boost) {
+        r.v += 6.3 * feel.grip * (thrust[r.boost] + (stats.nitro - 75) * 0.002) * dt;
+      } else {
+        r.v += clamp((r.mistake ? pace * 0.72 : pace) - r.v, -12 * feel.grip * dt, accel * feel.grip * dt);
+      }
       advance(r, r.v * dt);
+      if (s.free && r.d >= layout.length) {
+        r.d %= layout.length;
+        r.nextBoost = profiles[r.profile].boostAt;
+      }
+      suspension(r, previous, oldX, dt);
     });
     let collided = false;
     s.rank = 1;
     s.rivals.forEach((r, i) => {
-      for (let j = 0; j < i; j++) contact(r, s.rivals[j]);
-      if (contact(s, r)) collided = true;
+      if (r.out) return;
+      for (let j = 0; j < i; j++) {
+        const other = s.rivals[j];
+        if (!other.out && contact(r, other)) r.draftRate = other.draftRate = 0;
+      }
+      if (contact(s, r)) {
+        collided = true;
+        r.draftRate = 0;
+      }
       if (r.d > s.d) s.rank++;
     });
+    if (!quick) for (const r of s.rivals) {
+      if (r.out) continue;
+      if (r.air || r.mistake) r.draftRate = 0;
+      if (r.draftRate) {
+        if (r.boost) r.v += 6 * r.draftRate / 0.18 * dt;
+        r.nitro += r.draftRate * dt;
+      } else if (r.boost) {
+        r.nitro = Math.max(0, r.nitro - drain[r.boost] * dt);
+        if (!r.nitro) r.boost = 0;
+      }
+    }
     return collided;
   }
 
@@ -210,8 +382,8 @@
 
   function draftRate(s, r) {
     const gap = r.d - s.d;
-    if (gap < 5 || gap > 35 || s.branch !== r.branch || r.crash || r.air || r.flight) return 0;
-    if (crossesRamp(s, r, 400, 1) || crossesRamp(s, r, 1550, -1)) return 0;
+    if (r.out || gap < 5 || gap > 35 || s.branch !== r.branch || r.crash || r.air || r.flight) return 0;
+    if (!straight && series !== 'formula' && (crossesRamp(s, r, layout.first, 1) || crossesRamp(s, r, layout.second, -1))) return 0;
     // Scale with the slower car; ignore launch creep and reverse travel.
     const speed = clamp((Math.min(s.v, r.v) - 1) / (s.assisted ? 33 : 39), 0, 1);
     const alignment = clamp((2 - Math.abs(s.x - r.x)) / 1.75, 0, 1);
@@ -247,7 +419,7 @@
       s.nitro += s.draftRate * dt;
       if (!input.brake && (s.assisted || input.gas)) s.v += 6 * s.draftRate / 0.18 * dt;
     } else if (s.boost) {
-      s.nitro -= drain[s.boost] * dt;
+      s.nitro -= drain[s.boost] * dt / (1 + s.tuning.tank * 0.1);
       if (s.nitro < 1e-10) {
         s.nitro = 0;
         s.boost = 0;
@@ -303,16 +475,19 @@
     } else {
       const stats = cars[s.model];
       const bend = Math.abs(curve(s.d));
-      const guided = s.assisted && bend > 0.0023;
+      const guided = s.assisted && s.assistance > 0 && bend > 0.0023;
       s.drift = !s.spinTime && !!input.brake && (!!turn || guided) && s.v > 17 && s.air === 0;
       if (s.drift) recharge(s, stats.drift / 300 * dt);
-      const cruise = 50 + (stats.speed - 75) * 0.035 - 400 * bend * (1 + (75 - stats.grip) / 150) + routeSpeed(s);
+      const setup = s.tuning;
+      const feel = handling(s);
+      const cornerLoss = 400 * bend * (1 + (75 - stats.grip) / 150 - setup.aero * 0.1) / feel.grip;
+      const cruise = 50 + setup.gear * 1.2 + (stats.speed - 75) * 0.035 - cornerLoss + routeSpeed(s) + feel.speed;
       let target = cruise;
-      let acceleration = 12 + (stats.accel - 75) * 0.1;
+      let acceleration = (12 + setup.engine + setup.weight * 0.5 + (stats.accel - 75) * 0.1) * feel.grip;
       // With gas held, blend drag back in and ease toward cruise from above.
       if (input.brake || (!s.assisted && !input.gas)) s.momentum = 0;
       const drag = 1 - Math.max(s.boostTail, s.momentum);
-      let braking = input.brake ? 24 : drag * clamp((s.v - cruise) * 4, 0, 1.8);
+      let braking = input.brake ? (24 + 2 * setup.brakes) * feel.grip : drag * clamp((s.v - cruise) * 4, 0, 1.8 + feel.rough * 4);
       if (input.brake && !s.spinTime) {
         if (s.drift) target = s.assisted ? 34 : Math.min(34, s.v - 6 * dt);
         else if (s.assisted || s.v > 0 || s.d === 0) target = 0;
@@ -326,21 +501,22 @@
       }
       // Boost adds thrust, not a target speed. Keep the momentum when it runs out.
       if (s.boost) {
-        const power = thrust[s.boost] + (stats.nitro - 75) * 0.002;
-        acceleration = s.v < cruise ? 20 + (stats.accel - 75) * 0.05 : (s.assisted ? 6.8 : 6.3) * power;
-        s.v += acceleration * dt;
+        const power = thrust[s.boost] + setup.turbo * 0.08 + (stats.nitro - 75) * 0.002;
+        acceleration = s.v < cruise ? 20 + setup.engine + setup.turbo + (stats.accel - 75) * 0.05 : (s.assisted ? 6.8 : 6.3) * power;
+        s.v += acceleration * feel.grip * dt;
       } else {
         s.v += clamp(target - s.v, -braking * dt, acceleration * dt);
       }
-      steer(s, turn, dt);
+      steer(s, turn, dt, feel);
     }
     advance(s, s.v * Math.cos(s.yaw) * dt);
-    s.d = Math.min(finish, s.d);
+    if (s.free) s.d %= layout.length;
+    else s.d = Math.min(layout.length, s.d);
     if (!s.d && s.v < 0) s.v = 0;
     suspension(s, previous, oldX, dt);
     const collided = opponents(s, dt);
     s.time += dt;
-    s.finished = s.d === finish;
+    s.finished = s.d === layout.length;
     updateDraft(s, dt, collided);
     updateBoost(s, input, dt);
     if (s.finished || s.crash > 0) {
@@ -355,7 +531,7 @@
     }
   }
 
-  const Drive = { cars, setTrack, create, step, offset, curve, height, ramp };
+  const Drive = { cars, setTrack, surface, course: () => layout, create, step, offset, curve, height, ramp };
   if (typeof window !== 'undefined') window.Drive = Drive;
   if (typeof module !== 'undefined' && module.exports) module.exports = Drive;
 })();

@@ -53,7 +53,7 @@ const sizes=[[600,320],[800,480],[960,540],[1024,600],[1024,768],[1280,800],[136
       assert.ok(parseInt(await page.textContent('#speed'))>0);
       await page.tap('#home');await page.tap('#auto');await check('assisted');await page.tap('#home');
     }
-    assert.equal(models.size,12);assert.equal(tracks.size,8);
+    assert.equal(models.size,sizes.length);assert.equal(tracks.size,sizes.length);
     const model=await page.textContent('#model');await page.tap('#manual');await page.tap('#home');
     await open();assert.equal(await page.textContent('#model'),model);
     assert.equal(await page.getAttribute('#manual','aria-pressed'),'true');

@@ -1,0 +1,33 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME95_PATH||undefined});
+ try{
+  const url='http://127.0.0.1:4196/prototype/';
+  const ctx=await browser.newContext({viewport:{width:1024,height:600},hasTouch:true});
+  await ctx.addCookies([{name:'family-learning-profile',url,value:encodeURIComponent(JSON.stringify({version:2,level:'learner',reading:false,challenges:['addition'],expiresAt:Date.now()+600000}))}]);
+  const errors=[];
+  async function open(){
+    const p=await ctx.newPage();p.setDefaultTimeout(10000);
+    p.on('pageerror',e=>{console.error(e);errors.push(e.message)});
+    await p.goto(url);
+    const [a,b]=(await p.textContent('#gate-prompt')).match(/\d+/g).map(Number);
+    await p.tap(`[data-gate-key="${a+b}"]`);await p.waitForSelector('#learning-gate',{state:'detached'});
+    return p;
+  }
+  let p=await open();
+  await p.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/prototype/sw.js'));
+  await ctx.setOffline(true);
+  for(const [series,model] of [['raid',12],['formula',15]]){
+    await p.tap('#'+series);await p.tap('#vehicle'+model);await p.tap('#prepare');await p.tap('#goAuto');
+    await p.waitForSelector('#advance',{timeout:125000});
+    const board=await p.innerText('#activities');console.log(series,board);
+    assert.ok(board.includes('puntos')&&board.includes('Copa:'));
+    await p.close();p=await open();
+    await p.tap('#'+series);await p.tap('#continueCup');await p.tap('#goAuto');
+    await p.waitForSelector('#objective:text("2/3")');await p.tap('#home');
+  }
+  await p.tap('#raid');await p.waitForSelector('#continueCup');
+  assert.deepEqual(errors,[]);console.log('PASS independent offline standings');
+ }finally{await browser.close()}
+})();

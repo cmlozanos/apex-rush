@@ -1,0 +1,174 @@
+import {events,seasons,licenses,mission,school,heat,options,challenge,stars,standing} from './events.js';
+import {load,parts,cosmetics,price} from './progress.js';
+import {tracks} from './selection.js';
+
+const $=id=>document.getElementById(id);
+const money=n=>`${n} monedas`;
+const medals=['—','Bronce','Plata','Oro'];
+const rating=n=>'★'.repeat(n)+'☆'.repeat(3-n);
+const label=e=>e.level?`Fase ${e.level}`:e.lesson?licenses[e.lesson-1]:events[e.kind]||'Carrera rápida';
+const descriptions={classic:'Dos vueltas · gana por posición',sprint:'Una meta, cinco rivales',time:'Corre contra tu mejor tiempo',drift:'Encadena derrapes para multiplicar',speed:'Tres radares y velocidad punta',stunts:'Busca rampas y aterriza',elimination:'El último sale cada 8 segundos',duel:'Tú contra un campeón',drag:'Recta · sube marchas en manual',draft:'Ponte a la estela de otro coche',cup:'Tres carreras por puntos',free:'Sin rivales ni límite de tiempo',raid:'Tres etapas · arena, dunas, roca y grava',formula:'Tres grandes premios · asfalto y pianos'};
+export function hub(selection,preview,launch,home){
+  let storage;
+  try{storage=window.localStorage;}catch{}
+  const store=load(storage),data=store.data;
+  const panel=$('activities'),list=$('choices');
+  let active=null;
+  function wallet(){
+    $('wallet').textContent=`${money(data.coins)} · ${data.xp} XP · Piloto ${1+Math.floor(data.xp/300)}`;
+    $('notice').textContent=store.warning;
+    $('career').textContent=data.next>100?'Carrera completa':`Carrera · ${data.next}/100`;
+  }
+  function page(title,subtitle,back=home,compact=false){
+    preview(active);panel.hidden=false;panel.classList.toggle('compact',compact);
+    $('panelTitle').textContent=title;$('intro').textContent=subtitle;
+    list.replaceChildren();$('return').onclick=back;panel.scrollTop=0;wallet();
+  }
+  function add(text,detail,action,id='',primary=false){
+    const b=document.createElement('button');b.textContent=text;
+    if(id)b.id=id;
+    if(detail){const sub=document.createElement('small');sub.textContent=detail;b.append(sub);}
+    if(action)b.onclick=action;else b.disabled=true;
+    if(primary)b.className='primary';list.append(b);return b;
+  }
+  function career(season=Math.floor((Math.min(100,data.next)-1)/10)){
+    page(`${season+1} · ${seasons[season]}`,`Temporada ${season+1} de 10 · ${Object.values(data.stars).reduce((a,b)=>a+b,0)} / 300 ★`);
+    if(data.next<=100)add(`Continuar · ${data.next}`,tracks[mission(data.next).track][0],()=>brief(mission(data.next)),'continue',true);
+    add('Temporadas','Elige una fase anterior',()=>{
+      page('Temporadas','Consigue una estrella para avanzar',()=>career());
+      seasons.forEach((name,i)=>add(`${i+1} · ${name}`,data.next>10*i?'Ver fases':'Pendiente',data.next>10*i?()=>career(i):null));
+    });
+    for(let i=season*10+1;i<=season*10+10;i++){
+      const e=mission(i);
+      add(`${i} · ${tracks[e.track][0]}`,i<=data.next?rating(data.stars[i]||0):'Pendiente',i<=data.next?()=>brief(e):null,'level'+i);
+    }
+  }
+  function lessons(){
+    page('Escuela','Practica una habilidad por licencia. Repite para mejorar tu medalla.');
+    licenses.forEach((name,i)=>add(`${i+1} · ${name}`,medals[data.medals[i+1]||0],()=>brief(school(i+1)),'lesson'+(i+1)));
+  }
+  function modes(){
+    page('Pruebas','Elige un reto en '+tracks[selection.track][0]);
+    for(const kind of Object.keys(events))add(events[kind],descriptions[kind],()=>{
+      if(['cup','raid','formula'].includes(kind))series(kind);
+      else brief({kind,track:selection.track});
+    },'event-'+kind);
+  }
+  function series(kind){
+    const cup=data.cups[kind];
+    if(cup){
+      page(events[cup.series],`Prueba ${cup.round+1} de 3 · ${Drive.cars[cup.model].name} · ${cup.scores[0]} puntos`);
+      add('Continuar copa',events[cup.series],()=>{
+        choose(cup.model);brief(heat(cup.series,cup.track,cup.round));
+      },'continueCup',true);
+      add('Otra copa','Abandonar la actual',()=>{
+        page('¿Abandonar la copa?','Perderás la clasificación en curso, no tus premios.',()=>series(kind));
+        add('Abandonar','',()=>{store.saveCup(null,kind);series(kind);});add('Cancelar','',()=>series(kind));
+      });return;
+    }
+    const event=heat(kind,selection.track,0);active=event;
+    if(kind==='cup'){brief(event);return;}
+    const first=kind==='raid'?12:14;
+    function pick(model){
+      choose(model);selection.track=event.track;
+      page(events[kind],descriptions[kind],home,true);
+      for(let i=first;i<first+2;i++)add(Drive.cars[i].name,
+        ['4×4 · tracción','Buggy · propulsión','Velocidad punta','Carga en curva'][i-12],()=>pick(i),'vehicle'+i,model===i);
+      add('Preparar salida','',()=>brief(event),'prepare');
+    }
+    pick(selection.model===first+1?first+1:first);
+  }
+  function choose(model){
+    if(selection.model!==model){selection.model=model;selection.paint=Drive.cars[model].color;}
+  }
+  function brief(event){
+    const {level,lesson,kind,round,track}=event;
+    selection.track=track;active=event;
+    const setup=options(event,selection.help,data,selection.model);
+    const back=level?()=>career(event.season):lesson?lessons:event.series?()=>series(kind):modes;
+    page(label(event),'',back,true);
+    const {goal}=challenge(event,setup);
+    const coaching={brake:'Gas o automático, luego frena.',draft:'Desliza a la izquierda al salir.',stunts:'Derecha en la primera rampa, izquierda en la segunda.',drift:'Frena al girar.',speed:'Sube el turbo en marcha.',boost:'Desliza la palanca hacia arriba.',duel:'Guarda el turbo para la mitad.',drag:'En manual pulsa + al ver ¡Sube!'};
+    $('intro').textContent=`${tracks[track][0]} · ${Drive.cars[selection.model].name}${round!==undefined?` · ${round+1}/3`:''}`;
+    const info=document.createElement('p');info.className='goal';info.textContent=goal;list.append(info);
+    const tip=document.createElement('p');tip.textContent=(coaching[kind]||'')+(setup.ease?` Ayuda extra ${setup.ease}`:'');list.append(tip);
+    for(const help of [true,false]){
+      if(event.series&&data.cups[event.series]&&help!==data.cups[event.series].help)continue;
+      add(help?'Automático':'Manual','',()=>{panel.hidden=true;launch(help,event);},help?'goAuto':'goManual',help===selection.help);
+    }
+  }
+  function workshop(){
+    const model=selection.model,scroll=panel.hidden?0:panel.scrollTop;
+    page('Taller · '+Drive.cars[model].name,'Piezas y acabados para este coche',home,true);
+    for(const [key,name] of Object.entries({...parts,...cosmetics})){
+      const cost=price(data,model,key),n=data.tuning[model]?.[key]||0;
+      const style=data.style[model]||{};
+      if(key==='plate'&&style.plate!==undefined){
+        const input=document.createElement('input');input.value=style.plate;input.maxLength=6;input.placeholder='A–Z y 0–9';input.setAttribute('aria-label','Matrícula');list.append(input);
+        add('Aplicar matrícula','',()=>{if(store.plate(model,input.value))workshop();else $('intro').textContent='Solo letras A–Z y números';});continue;
+      }
+      const detail=cost?money(cost):parts[key]?'Máximo':style[key]?'Quitar':'Colocar';
+      const disabled=cost>data.coins||parts[key]&&n===3;
+      add(name+(parts[key]?` ${n}/3`:''),detail,disabled?null:()=>{if(store.buy(model,key))workshop();},'part-'+key);
+    }
+    panel.scrollTop=scroll;
+  }
+  function trophies(){
+    page('Mis trofeos',`${data.next-1} fases · ${Object.keys(data.medals).length} licencias`);
+    for(const text of [...data.trophies,...data.badges])add(text,'Conseguido');
+    for(const [i,m] of Object.entries(data.medals))add(licenses[i-1],medals[m]);
+    for(const [key,time] of Object.entries(data.records))add(key,time.toFixed(2)+' s');
+    if(!list.children.length)$('intro').textContent='Termina una prueba para conseguir tu primer récord.';
+  }
+  function results(r,s){
+    const e=r.event,grade=stars(r,s),key=record(e,s),wasBest=data.records[key];
+    let next,trophy,extra='',table='';
+    if(e.series){
+      const scores=standing(s,data.cups[e.series]?.scores||Array(6).fill(0));
+      const place=1+scores.filter(v=>v>scores[0]).length;
+      table=[s,...s.rivals].map((car,i)=>({name:car.name||'Tú',points:scores[i]}))
+        .sort((a,b)=>b.points-a.points).map(a=>a.name+' '+a.points).join(' · ');
+      extra=`${place}º en la copa · ${scores[0]} puntos`;
+      if(e.round===2){if(place===1)trophy=events[e.series];store.saveCup(null,e.series);}
+      else{
+        store.saveCup({series:e.series,round:e.round+1,model:s.model,track:e.base,help:s.assisted,scores});
+        next=heat(e.series,e.base,e.round+1);
+      }
+    }else if(e.level&&grade){
+      if(e.level%10===0)trophy=seasons[e.season];
+      if(e.level<100)next=mission(e.level+1);
+    }else if(e.lesson&&grade&&e.lesson<6)next=school(e.lesson+1);
+    const prize=store.complete({id:r.id,level:e.level,lesson:e.lesson,stars:grade,trophy,key,time:s.time,rank:s.rank,competitors:s.rivals.length,
+      top:r.top,jumps:r.jumps,passes:r.passes,maxCharge:r.maxCharge,crashes:r.crashes,model:s.model,track:e.track});
+    if(e.kind==='time'&&(!wasBest||s.time<wasBest)&&grade){
+      try{storage.setItem('apex-ghost:'+key,JSON.stringify(r.samples));}catch{ /* A replay is optional. */ }
+    }
+    wallet();
+    if(e.kind==='quick')return;
+    active=e;
+    page(grade?(e.lesson?medals[grade]:e.level===100?'¡Aventura completa!':'¡Meta!'):'Inténtalo otra vez',
+      `${label(e)} · ${s.time.toFixed(2)} s · ${s.rivals.length?s.rank+'º · ':''}${rating(grade)}`,home,true);
+    const stats=document.createElement('p');stats.className='goal';
+    stats.textContent=grade?`+${money(prize.coins)} · +${prize.xp} XP`:`Objetivo: ${r.goal}`;list.append(stats);
+    const detail=document.createElement('p');detail.textContent=[extra,trophy,`${Math.round(r.top)} km/h`,`${r.passes} adelantamientos`,`${r.jumps} saltos`,r.radars.length?'Radares: '+r.radars.join(' / ')+' km/h':'',r.sectorTimes.length?'Sectores: '+r.sectorTimes.map(t=>t.toFixed(2)).join(' / ')+' s':'',e.kind==='raid'?r.gates+' balizas':'',e.kind==='drift'?Math.floor(r.drift)+' puntos':'',e.kind==='draft'?r.draft.toFixed(2)+' s de rebufo':''].filter(Boolean).join(' · ');list.append(detail);
+    if(next)add('Siguiente ▸',label(next),()=>{panel.hidden=true;selection.track=next.track;launch(s.assisted,next);},'advance',true);
+    if(!e.series)add('Repetir','',()=>{panel.hidden=true;launch(s.assisted,e);},'retry');
+    if(e.series){
+      const scores=document.createElement('p');scores.textContent='Copa: '+table;list.append(scores);
+    }
+  }
+  function record(e,s){return `${label(e)} · ${tracks[e.track][0]} · ${Drive.cars[s.model].name} · ${s.assisted?'Auto':'Manual'}`;}
+  function ghost(e,s){
+    if(e.kind!=='time')return null;
+    try{
+      const samples=JSON.parse(storage.getItem('apex-ghost:'+record(e,s)));
+      if(Array.isArray(samples)&&samples.every(a=>Array.isArray(a)&&a.length===4&&a.every(Number.isFinite)))return samples;
+    }catch{}
+    return null;
+  }
+  $('career').onclick=()=>career();$('events').onclick=modes;$('school').onclick=lessons;
+  $('raid').onclick=()=>series('raid');$('formula').onclick=()=>series('formula');
+  $('workshop').onclick=workshop;$('trophies').onclick=trophies;
+  wallet();
+  return {store,results,ghost,clear(){active=null;panel.hidden=true;wallet();}};
+}

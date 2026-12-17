@@ -1,17 +1,19 @@
 // Fit a support plane through the four tyre patches in road coordinates.
 export function support(r,axle,half,heading){
   const sin=Math.sin(heading),cos=Math.cos(heading);
+  const {first,second}=Drive.course();
   const ground=Drive.ramp(r.d,r.x);
+  const lip=(r.d<=first+30?first:second)+30;
+  const approach=r.d<first||(r.d>first+30&&r.d<second);
   function tyre(forward,side){
     const d=r.d+forward*cos-side*sin;
     const lateral=r.x+forward*sin+side*cos;
     // A tyre beside a vertical ramp wall must not tilt the car up that wall.
     const x=Math.sign(r.x)*Math.min(5.5,Math.max(1,Math.abs(lateral)));
     // Extend the launch tangent beyond the lip until the rear axle lifts.
-    const lip=r.d<=430?430:1580;
     let ramp=0;
     if(ground)ramp=d>lip?Drive.ramp(lip,x)*(1+(d-lip)/30):Drive.ramp(d,x);
-    else if(r.d<400||r.d>430&&r.d<1550)ramp=Drive.ramp(d,lateral);
+    else if(approach)ramp=Drive.ramp(d,lateral);
     return Drive.height(d)+ramp;
   }
   const fl=tyre(axle,-half),fr=tyre(axle,half),rl=tyre(-axle,-half),rr=tyre(-axle,half);

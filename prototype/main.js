@@ -1,3 +1,5 @@
+import {hub} from './hub.js';
+import {options,createRun,monitor,hud} from './events.js';
 import {updates} from './updates.js';
 import {edges} from './edges.js';
 import {support,suspension,detail} from './ride.js';
@@ -39,7 +41,9 @@ function init(){
   }));
   const render=edges(T,renderer);
   const drawWake=wake(scene);
-  let scenery;
+  let scenery,layoutKey,session,ghost,ghostMesh,shift=false;
+  const app=hub(selection,preview,start,home);
+  const sessionId=crypto.getRandomValues(new Uint32Array(3)).join('-');
   const trackGroup=new T.Group(),vehicleGroup=new T.Group();
   scene.add(sky,trackGroup,vehicleGroup);
   let fleet=[],state,mode='menu',locked=true,frozen=false,last=0,frame,credit=0,run=0;
@@ -51,10 +55,14 @@ function init(){
     });
     materials.forEach(mat=>mat.dispose());group.clear();
   }
-  function loadTrack(){
+  function loadTrack(event={}){
+    const drag=event.kind==='drag',series=event.series||'';
+    const key=selection.track+':'+drag+':'+series;
+    if(layoutKey===key)return;
+    layoutKey=key;
     clear(trackGroup);
-    Drive.setTrack(selection.track);
-    scenery=world(trackGroup,selection.track);
+    Drive.setTrack(selection.track,drag,series);
+    scenery=world(trackGroup,selection.track,drag,series);
     const [name,,low,high]=tracks[selection.track];
     canvas.setAttribute('aria-label',name+' en 3D');document.title='Apex Rush 3D · '+name;
     sky.material.uniforms.low.value.setHex(low).convertLinearToSRGB();
@@ -63,7 +71,13 @@ function init(){
   function vehicles(){
     for(const entry of fleet)for(const mesh of entry.variants.values())mesh.userData.flames.visible=true;
     clear(vehicleGroup);
-    const grid=mode==='garage'?[state]:[state,...state.rivals];
+    ghostMesh=null;
+    if(ghost){
+      ghostMesh=car(T,0x80faff,selection.model,-1);
+      ghostMesh.traverse(o=>{if(o.material){o.material.transparent=true;o.material.opacity=.34;o.material.depthWrite=false;}});
+      vehicleGroup.add(ghostMesh);
+    }
+    const grid=['garage','panel'].includes(mode)?[state]:[state,...state.rivals];
     fleet=grid.map((r,i)=>{
       const model=i?r.model:selection.model;
       const shadow=new T.Mesh(new T.PlaneGeometry(2.65,4.95),new T.ShaderMaterial({
@@ -79,7 +93,9 @@ function init(){
     if(entry.level===level)return entry.body;
     if(entry.body)entry.body.visible=false;
     if(!entry.variants.has(level)){
-      const body=car(T,player?selection.paint:Drive.cars[entry.model].color,entry.model,level);
+      const colors=[0xff5837,0x247bff,0xffdb2b,0xc05bff,0x27cc87];
+      const paint=state.series?colors[fleet.indexOf(entry)-1]:Drive.cars[entry.model].color;
+      const body=car(T,player?selection.paint:paint,entry.model,level,player?app.store.data.style[entry.model]:undefined);
       entry.variants.set(level,body);vehicleGroup.add(body);
     }
     entry.level=level;entry.body=entry.variants.get(level);
@@ -88,7 +104,7 @@ function init(){
   const cockpit=controls(running,()=>show('pause'));
   let swipe=null;
   function running(){return mode==='race'&&!locked&&!frozen&&!document.hidden&&$('error').hidden;}
-  function reset(){swipe=null;aim=null;cockpit.reset();last=credit=0;adaptive.reset();drag=null;}
+  function reset(){shift=false;swipe=null;aim=null;cockpit.reset();last=credit=0;adaptive.reset();drag=null;}
   function draw(){
     if(!state||!fleet.length)return;
     const s=state, motion=FamilyV2.motionAllowed();
@@ -99,10 +115,20 @@ function init(){
     sky.material.uniforms.offscreen.value=level>=2;
     scenery(s.d,level);
     drawWake(s,level,motion&&mode==='race');
+    if(ghostMesh){
+      const frame=s.time*5,base=Math.floor(frame),sample=ghost[base];ghostMesh.visible=!!sample;
+      if(sample){
+        const ahead=ghost[base+1]||sample;
+        const [d,x,branch,air]=sample.map((v,i)=>i===2?v:v+(ahead[i]-v)*(frame-base));
+        ghostMesh.position.copy(point(d/10,x/10,air/10+.06,branch));
+        const next=point(d/10+1,x/10,0,branch);
+        ghostMesh.rotation.y=-Math.atan2(next.x-ghostMesh.position.x,ghostMesh.position.z-next.z);
+      }
+    }
     fleet.forEach((entry,i)=>{
       const r=i?s.rivals[i-1]:s, distance=r.d-s.d;
       const {shadow}=entry;
-      if(distance<=-14||distance>=260){
+      if(r.out||distance<=-14||distance>=260){
         shadow.visible=false;if(entry.body)entry.body.visible=false;return;
       }
       const body=vehicle(entry,i?detail(distance,level,entry.level):level,!i);
@@ -116,13 +142,13 @@ function init(){
       shadow.material.uniforms.soft.value=.18+level*.19;
       shadow.position.copy(p);shadow.position.y+=ground.lift+.05;
       shadow.rotation.set(ground.pitch,-yaw-heading,ground.bank,'YXZ');
-      body.position.copy(p);body.position.y+=(i?ground.lift:entry.ride(s,ground))+.055;
+      body.position.copy(p);body.position.y+=(i?Math.max(ground.lift,r.air||0):entry.ride(s,ground))+.055;
       if(!i&&s.barrel)body.position.y+=.66*(1-Math.cos(s.roll));
       const flying=!i&&s.flight;
       body.rotation.set(flying?s.vertical*.038:ground.pitch,-yaw-heading,
         (flying?0:ground.bank)+(i?0:s.roll),'YXZ');
       if(!i)body.userData.setBrake(cockpit.braking());
-      body.userData.flames.visible=!i&&!!s.boost;
+      body.userData.flames.visible=!!r.boost;
     });
     const menu=mode!=='race'&&mode!=='pause';
     const portrait=camera.aspect<=1;
@@ -138,17 +164,32 @@ function init(){
     render(scene,camera,level);
     if(menu)return;
     const cue=s.crash?'¡Recuperando!':s.barrel?'¡Tirabuzón!':s.flight?'¡Salto!':s.spin?'360°':s.syncWindow?'¡Nitro ahora!':s.boost?['','Nitro','¡Perfecto!','¡Explosivo!','¡Sobrecarga!'][s.boost]:s.drift?'¡Derrape!':
-      s.d>265&&s.d<430?'Rampa ▶':s.d>650&&s.d<800?'◀ Desvío · Vía rápida ▶':s.branch&&s.d<870?(s.branch<0?'Desvío':'Vía rápida'):s.d>1410&&s.d<1580?'◀ Tirabuzón':s.d>2260?'¡Meta!':'';
-    for(const [id,value] of [['rank',s.rank+'º / 6'],['speed',Math.round(s.v*3.6)+' km/h'],['cue',cue]]){
+      trackCue(s);
+    const count=s.rivals.filter(o=>!o.out).length;
+    const rank=count?`${s.rank}º / ${count+1}`:'';
+    const objective=session&&session.event.kind!=='quick'?hud(session,s):'';
+    for(const [id,value] of [['rank',rank],['speed',Math.round(s.v*3.6)+' km/h'],['cue',cue],['objective',objective]]){
       if($(id).textContent!==value)$(id).textContent=value;
     }
-    $('route').firstElementChild.style.transform=`scaleX(${s.d/2400})`;
+    $('route').firstElementChild.style.transform=`scaleX(${s.d/Drive.course().length})`;
     const percent=Math.round(s.nitro*100);
     $('pad').style.setProperty('--tank',Math.min(100,percent)+'%');
     const reserve=$('reserve');
     reserve.hidden=percent<=100;
     if(!reserve.hidden&&reserve.textContent!==percent+'%')reserve.textContent=percent+'%';
     $('pad').querySelector('[data-key=nitro]').classList.toggle('perfect',s.syncWindow);
+  }
+  function trackCue(s){
+    const {first,second,split,length}=Drive.course();
+    if(session?.event.kind==='free')return '';
+    if(s.d>length-140)return '¡Meta!';
+    if(s.drag)return '';
+    if(s.d>split-150&&s.d<split)return '◀ Desvío · Vía rápida ▶';
+    if(s.branch&&s.d<split+70)return s.branch<0?'Desvío':'Vía rápida';
+    if(s.series==='formula')return '';
+    if(s.d>first-135&&s.d<first+30)return 'Rampa ▶';
+    if(s.d>second-140&&s.d<second+30)return '◀ Tirabuzón';
+    return '';
   }
   function sizeBuffer(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -170,18 +211,25 @@ function init(){
         const error=aim.x-state.x-state.yaw*state.v/7;
         input.left=error<-.25;input.right=error>.25;
       }
+      input.shift=shift;shift=false;
       Drive.step(state,input,1/60);
+      monitor(session,state,input,1/60);
       // Ease the lens on the simulation clock, independent of rendering FPS.
       boostView+=((state.boost||0)-boostView)*(state.boost ? .16 : .045);
       credit-=1/60;
     }
-    if(state.finished){FamilyV2.award('3d-'+run,10);show('finish');return;}
+    if(state.finished){
+      if(!session.eliminated)FamilyV2.award('3d-'+run,10);
+      show('finish');app.results(session,state);return;
+    }
     draw();frame=requestAnimationFrame(tick);
   }
   function sync(){cancelAnimationFrame(frame);reset();if(running())frame=requestAnimationFrame(tick);}
   function show(next){
     mode=next;
     $('menu').hidden=next==='race';$('race').hidden=$('pause').hidden=next!=='race';
+    $('hub').hidden=$('quickLabel').hidden=next==='pause';
+    $('shift').hidden=next!=='race'||!state.drag||state.assisted;
     $('picks').hidden=$('modes').hidden=next==='pause';$('resume').hidden=next!=='pause';
     $('summary').textContent=next==='finish'?`¡Meta! ${state.rank}º · ${state.time.toFixed(2)} s · +10 ★`:next==='pause'?'Pausa':selection.help?'Acelera y gira solo':'Pisa Gas y gira el volante';
     if(next==='race'){
@@ -192,13 +240,27 @@ function init(){
     if(next==='menu')window.dispatchEvent(new Event('apex-3d:menu'));
   }
   let aim=null;
+  function preview(event){
+    mode='panel';sync();ghost=null;
+    $('menu').hidden=false;$('race').hidden=$('pause').hidden=$('rotate').hidden=true;
+    $('lobby').hidden=$('picker').hidden=true;
+    loadTrack(event||{});
+    state=Drive.create(selection.help,selection.model);vehicles();draw();
+  }
   function home(){
-    mode='menu';angle=0;aim=null;state=Drive.create(selection.help,selection.model);vehicles();show(mode);
+    app.clear();session=ghost=null;mode='menu';angle=0;aim=null;loadTrack();
+    state=Drive.create(selection.help,selection.model);vehicles();show(mode);
   }
-  function start(help){
+  function start(help,event={kind:'quick',track:selection.track}){
     selection.help=help;save(selection);aim=null;angle=0;boostView=0;
-    state=Drive.create(help,selection.model);run++;show('race');
+    loadTrack(event);
+    const setup=options(event,help,app.store.data,selection.model);
+    state=Drive.create(help,selection.model,setup);
+    session=createRun(event,setup,state);session.id=sessionId+'-'+(++run);
+    ghost=app.ghost(event,state);mode='race';vehicles();show('race');
   }
+  $('shift').onclick=()=>{if(running())shift=true;};
+  window.addEventListener('keydown',e=>{if(running()&&e.code==='KeyE'&&!e.repeat)shift=true;});
   function browse(step){
     if(mode==='garage'){
       selection.model=(selection.model+step+Drive.cars.length)%Drive.cars.length;
@@ -238,15 +300,16 @@ function init(){
   $('auto').onclick=()=>start(true);$('manual').onclick=()=>start(false);
   $('pause').onclick=()=>show('pause');$('resume').onclick=()=>show('race');
   $('race').onpointerdown=e=>{
-    if(!running()||!state.assisted||e.target.closest('#pad'))return;
+    if(!running()||!state.assisted||e.target.closest('#pad,#shift'))return;
     swipe={id:e.pointerId,x:e.clientX};$('race').setPointerCapture(e.pointerId);
   };
   $('race').onpointermove=e=>{
     if(swipe&&swipe.id===e.pointerId&&Math.abs(e.clientX-swipe.x)>32){
       const side=Math.sign(e.clientX-swipe.x);swipe=null;
-      if(state.d>=650&&state.d<800)aim={x:side*2.6,end:800};
+      const {first,second,split}=Drive.course();
+      if(!state.drag&&state.d>=split-150&&state.d<split)aim={x:side*2.6,end:split};
       else{
-        const end=state.d>=265&&state.d<430?431:state.d>=1410&&state.d<1580?1581:state.d+60;
+        const end=state.d>=first-135&&state.d<first+30?first+31:state.d>=second-140&&state.d<second+30?second+31:state.d+60;
         aim={x:side*3,end};
       }
     }
