@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" data-bundle="6ed73454dc6a9ddc"><head>
+<html lang="es" data-bundle="368d5924e62bc047"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#11152c"><title>Apex Rush 3D · Costa Esmeralda</title>
 <link rel="stylesheet" href="../family-v2/family.css"><link rel="stylesheet" href="race.css">
@@ -14,17 +14,27 @@
   <section id="lobby">
     <h1>APEX <i>RUSH</i></h1>
     <p id="summary" role="status"></p>
-    <nav id="hub" aria-label="Aventura y pruebas">
-      <button id="career">Carrera</button><button id="events">Pruebas</button>
-      <button id="raid">Dakar</button><button id="formula">Fórmula 1</button>
-      <button id="school">Escuela</button><button id="workshop">Taller</button><button id="trophies">Trofeos</button>
-    </nav>
-    <small id="quickLabel">Carrera rápida · Arcade</small>
-    <div id="picks">
-      <button id="garage" aria-label="Garaje"><small>Garaje</small><strong id="model"></strong> ›</button>
-      <button id="tracks" aria-label="Circuitos"><small>Circuitos</small><strong id="course"></strong> ›</button>
+    <div id="quick">
+      <small id="quickLabel">Carrera rápida · Arcade</small>
+      <div id="picks">
+        <button id="garage" aria-label="Garaje"><small>Garaje</small><strong id="model"></strong> ›</button>
+        <button id="tracks" aria-label="Circuitos"><small>Circuitos</small><strong id="course"></strong> ›</button>
+      </div>
+      <div id="modes"><button id="auto">Automático</button><button id="manual">Manual</button></div>
     </div>
-    <div id="modes"><button id="auto">Automático ▸</button><button id="manual">Manual ▸</button></div>
+    <div id="library">
+      <nav id="disciplines" aria-label="Disciplinas">
+        <button id="raid"><img alt="" src="covers/raid.webp">Dakar</button>
+        <button id="formula"><img alt="" src="covers/formula.webp">Fórmula 1</button>
+        <button id="dunes"><img alt="" src="covers/dunes.webp">Dunas</button>
+        <button id="kart"><img alt="" src="covers/kart.webp">Karting</button>
+        <button id="street"><img alt="" src="covers/street.webp">Urbano</button>
+      </nav>
+      <nav id="hub" aria-label="Aventura y pruebas">
+        <button id="career">Carrera</button><button id="events">Pruebas</button>
+        <button id="school">Escuela</button><button id="workshop">Taller</button><button id="trophies">Trofeos</button>
+      </nav>
+    </div>
     <button id="resume" hidden>Continuar ▸</button>
   </section>
   <section id="activities" hidden>

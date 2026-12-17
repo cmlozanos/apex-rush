@@ -42,7 +42,7 @@ export function challenge(event,setup){
 export function createRun(event,setup,s){
   const {kind}=event,{length}=Drive.course();
   const run={event,...challenge(event,setup),length,top:0,passes:0,jumps:0,crashes:0,maxCharge:1,boosts:0,drift:0,draft:0,
-    previousRank:s.rank,wasAir:false,wasBoost:false,wasCrash:false,braked:false,combo:0,air:0,spins:0,wasSpin:false,
+    previousRank:s.rank,wasAir:false,wasBoost:false,wasCrash:false,braked:false,combo:0,air:0,spins:0,wasSpin:false,airCombo:0,rolls:0,wasBarrel:false,
     cut:8,eliminated:false,lap:1,previous:0,radars:[],samples:[],gates:0,sector:0,gear:1,shift:false,firstBrake:0,sectorTimes:[],lastSector:0,lapTimes:[],lastLap:0};
   if(kind==='classic')run.laps=s.rivals.map(r=>({last:r.d,lap:1}));
   return run;
@@ -54,6 +54,13 @@ export function monitor(r,s,input,dt){
   if(s.boost&&!r.wasBoost)r.boosts++;
   if(s.crash&&!r.wasCrash)r.crashes++;
   if(s.spin&&!r.wasSpin)r.spins++;
+  if(kind==='stunts'){
+    if(s.flight&&!r.wasAir)r.airCombo=0;
+    if(r.wasSpin&&!s.spin&&!s.crash&&s.flight)r.airCombo++;
+    if(r.wasBarrel&&!s.barrel&&!s.crash){r.rolls++;r.airCombo++;}
+    if(s.crash)r.airCombo=0;
+    r.wasBarrel=s.barrel;
+  }
   if(s.flight)r.air+=dt;
   if(!s.flight&&r.wasAir&&!s.crash)r.jumps++;
   if(!input.brake)r.firstBrake=0;
@@ -151,12 +158,13 @@ export function hud(r,s){
     return `${round+1}/3 · ${direction} Baliza ${r.gates+1} · ${Drive.surface(s.d,'raid',s.x)} · ${Math.ceil(beacon-s.d)} m`;
   }
   if(kind==='kart'||kind==='formula'){
+    if(kind==='kart')return `Vuelta ${r.lap}/2 · ${s.time.toFixed(1)} s`;
     const prefix=round===undefined?'':`${round+1}/3 · `;
-    return `${prefix}Vuelta ${r.lap}/2 · Sector ${r.sector}/3 · ${Drive.surface(s.d,kind,s.x)}`;
+    return `${prefix}Vuelta ${r.lap}/2 · Sector ${r.sector}/3 · ${s.time.toFixed(1)} s · ${Drive.surface(s.d,kind,s.x)}`;
   }
   if(kind==='street')return `Podio · Nitro ${Math.round(s.nitro*100)} % · Rebufo ${r.draft.toFixed(1)} s`;
   const line={time:`${s.time.toFixed(1)} / ${r.target.time} s`,drift:`${Math.floor(r.drift)} / ${r.target.drift} · ×${Math.min(3,1+r.combo*.5).toFixed(1)}`,
-    stunts:`${r.jumps}/${r.target.stunts} saltos · ${r.air.toFixed(1)} s`,speed:`${Math.round(r.top)} / ${r.target.speed} km/h · ${r.radars.length}/3`,
+    stunts:`${r.jumps}/${r.target.stunts} saltos · ${r.spins+r.rolls} giros · ${r.air.toFixed(1)} s${r.airCombo>1?` · Combo ×${r.airCombo}`:''}`,speed:`${Math.round(r.top)} / ${r.target.speed} km/h · ${r.radars.length}/3`,
     draft:`Rebufo ${r.draft.toFixed(2)} / ${r.target.draft.toFixed(2)} s`,pass:`Adelanta ${r.passes}/${r.target.pass}`,
     classic:`Vuelta ${Math.min(2,r.lap)}/2`,elimination:`Corte en ${Math.ceil(r.cut-s.time)} s`,drag:`Marcha ${r.gear} · ${!s.assisted&&r.gear<5&&s.v*3.6>=r.gear*44?'¡Sube!':'Recta'}`,
     duel:`Duelo · ${s.rivals[0]?.name||''}`}[kind];

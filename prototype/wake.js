@@ -87,10 +87,11 @@ export function sand(scene){
   }
   let run,broken=true;
   const v=new T.Vector3();
-  return (s,{axle,trackHalf},heading,level,active,motion,height)=>{
+  return (s,vehicle,heading,level,active,motion,height)=>{
     if(!active||run!==s){history.length=0;broken=true;run=active?s:null;}
     tracks.visible=spray.visible=false;
     if(!active)return;
+    const {axle,trackHalf}=vehicle;
     const last=history.at(-1),speed=Math.min(1,Math.abs(s.v)/65);
     if(s.flight||speed<.02)broken=true;
     else if(!last||Math.abs(s.d-last.d)>.22){

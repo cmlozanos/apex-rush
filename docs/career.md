@@ -1,14 +1,27 @@
 # Carrera y copas de Apex Rush 3D
 
-En el [menú](menu-3d.png), pulsa **Dakar** o **Fórmula 1**, elige coche y pulsa **Preparar salida**. En Automático el coche acelera y se centra solo. En Manual hay que mantener Gas y girar con el volante. Los dos permiten frenar. La palanca de nitro se reserva para las pruebas arcade.
+En el [menú](menu-3d.png), pulsa **Dakar** o **Fórmula 1**, elige coche y pulsa **Automático** o **Manual**. En Automático el coche acelera y se centra solo. En Manual hay que mantener Gas y girar con el volante. Los dos permiten frenar. La palanca de nitro se reserva para las pruebas arcade.
 
 ## Disciplinas
 
-- **Fórmula 1** → monoplaza → Preparar salida. [Salida y meta](formula-laps.png) coinciden físicamente. Cada uno de los tres grandes premios tiene **dos vueltas**, no dos etapas. Cada vuelta tiene tres sectores. En meta puedes comparar ambas y ver la mejor. Los récords de una pasada se conservan por separado.
+- **Fórmula 1** → monoplaza → Automático o Manual. [Salida y meta](formula-laps.png) coinciden físicamente. Cada uno de los tres grandes premios tiene **dos vueltas**, no dos etapas. Cada vuelta tiene tres sectores. En meta puedes comparar ambas y ver la mejor. Los récords de una pasada se conservan por separado.
 - **Dakar** → [cinco vehículos](raid-grid.png). Además de Duna Norte y Zarpa, hay interpretaciones originales inspiradas en el Ford Raptor T1+ y el Audi RS Q e-tron de Sainz y el Toyota Hilux de Alonso. Sin licencias oficiales ni pilotos representados. El camino compacto es más rápido que la tierra, grava, arena, arena profunda, dunas y roca exteriores. No hay rampas artificiales. Balizas guiadas y copa por puntos, no clasificación oficial por tiempos.
-- **Pruebas → [Dunas](dunes.png)** → elige uno de los cinco. Conduce en cualquier dirección, sin rivales, vuelta, premios ni meta. Automático mantiene el gas y tú usas el volante. En Manual, frena hasta detenerte y mantén el freno para retroceder. Recolocar endereza el vehículo en el sitio. Los vuelcos también se recuperan solos. Los sectores del paisaje se reutilizan a medida que avanzas.
-- **Pruebas → [Karting](kart.png)** → dos vueltas en kart, cinco rivales, dirección corta y barreras bajas. El objetivo es ganar. Las tres variantes miden 900, 1020 y 1140 m, según el grupo del circuito seleccionado. En Karting y Fórmula hay rebufo pero no se convierte en nitro.
-- **Pruebas → [Urbano · Nitro](street.png)** → consigue podio en la variante urbana. Sin rampas; el recorrido de cada ramal depende de la curva y de tu línea. La reserva puede superar el 100 % en rebufo. Acrobacias conserva las rampas y los giros. En Carrera rápida las reglas son arcade aunque elijas un coche de competición.
+- **[Dunas](dunes.png)** → elige uno de los cinco. Conduce en cualquier dirección, sin rivales, vuelta, premios ni meta. Automático mantiene el gas y tú usas el volante. En Manual, frena hasta detenerte y mantén el freno para retroceder. Recolocar endereza el vehículo en el sitio. Los vuelcos también se recuperan solos. Los sectores del paisaje se reutilizan a medida que avanzas.
+- **[Karting](kart.png)** → dos vueltas en kart, cinco rivales, dirección corta y barreras bajas. El objetivo es ganar. Las tres variantes miden 900, 1020 y 1140 m, según el grupo del circuito seleccionado. En Karting y Fórmula hay rebufo pero no se convierte en nitro.
+- **[Urbano · Nitro](street.png)** → consigue podio en la variante urbana. Sin rampas; el recorrido de cada ramal depende de la curva y de tu línea. La reserva puede superar el 100 % en rebufo. Acrobacias conserva las rampas y los giros. En Carrera rápida las reglas son arcade aunque elijas un coche de competición.
+
+## Interfaz de tablet · 368d5924e62bc047
+
+Las cinco carátulas son renders de los vehículos de Apex y se incluyen en la caché. La misma modalidad sigue accesible desde Pruebas. [Selector compacto](raid-compact.png) · [selector vertical](raid-portrait.png). La ficha muestra velocidad, agarre y aceleración de base, no km/h ni efectos de taller. La franja turquesa señala el coche; el botón amarillo recuerda el último control. Pausa muestra el coche y los mandos de la prueba, sin reiniciarla.
+
+En F1 se muestran vuelta, sector y tiempo; Karting simplifica el seguimiento a vuelta y tiempo. En Contrarreloj el récord corresponde al mismo coche, pista y control. Si existe fantasma, los metros con signo comparan el avance con la repetición interpolada (+ por delante, − por detrás). En Acrobacias el combo de giros en un vuelo es informativo, sin cambios de puntos. Dunas deja libre el centro y solo añade Recolocar al velocímetro y los mandos.
+
+| Flujo | Evidencia LOCAL | Límite |
+|---|---|---|
+| `make layout`, `make tablets` | Chromium 95 y 151, 14 tamaños CSS en cada uno. Menú, cinco coches sin desbordamiento en Dakar, controles ≥44 px, pausa y reanudación. En 600×320 y 768×1024 se lanzan los cinco con ambos controles, más los otros cuatro accesos. | Tacto emulado; no se certifica Android físico. |
+| Cambio entre disciplinas | La primera secuencia Dakar → Dunas falló en ambos navegadores al ocultar el polvo sin vehículo. Corregida; ambos repiten offline con Recolocar y volante visibles. | El selector no altera coches ni copas guardadas. |
+| `tests/updates.cjs`, `tests/disciplines.cjs`, `tests/stunts.cjs` | Chromium 95: actualización diferida, pausa, orientación y cancelación multitáctil. Contrarreloj manual con datos sintéticos: sin marca previa, luego récord 52,5 s y diferencia −10 m. | La marca sintética prueba la lectura, no es un récord de jugador. |
+| `make cups`, `tests/career.cjs`, `tests/graphics.cjs` | En la iteración anterior del rediseño (cdbde509b099d3e5) pasaron las dos mangas iniciales, reanudación, taller, garaje y estela. En la final se repitieron los recorridos de selección afectados y la actualización del paquete. | No se repitieron las copas completas por un cambio de presentación. |
 
 ## Tres pruebas por copa
 

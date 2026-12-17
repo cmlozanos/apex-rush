@@ -19,7 +19,7 @@ const assert=require('node:assert/strict');
   await p.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/prototype/sw.js'));
   await ctx.setOffline(true);
   for(const [series,model] of [['raid',12],['formula',15]]){
-    await p.tap('#'+series);await p.tap('#vehicle'+model);await p.tap('#prepare');await p.tap('#goAuto');
+    await p.tap('#'+series);await p.tap('#vehicle'+model);await p.tap('#goAuto');
     assert.ok(await p.isHidden('[data-key=nitro]'));
     if(series==='formula'){
       await p.waitForSelector('#objective:text("Vuelta 2/2")',{timeout:95000});

@@ -24,7 +24,6 @@ const assert=require('node:assert/strict');
     await p.tap('#events');await p.tap('#event-'+kind);
     if(kind==='dunes'){
       for(const model of [16,17,18]){await p.tap('#vehicle'+model);await snap('raid-'+model);}
-      await p.tap('#prepare');
     }
     await p.tap('#goManual');
     assert.equal(await p.isVisible('[data-key=nitro]'),kind==='street');
@@ -41,7 +40,7 @@ const assert=require('node:assert/strict');
     if(kind==='dunes')await p.tap('#recover');
     await p.tap('#home');
   }
-  await p.tap('#formula');await p.tap('#prepare');await p.tap('#goAuto');
+  await p.tap('#formula');await p.tap('#goAuto');
   await p.waitForSelector('#objective:text("Vuelta 1/2")');await snap('formula');
   await p.tap('#home');assert.deepEqual(errors,[]);console.log(browser.version(),'PASS offline modes');
  }finally{await browser.close()}

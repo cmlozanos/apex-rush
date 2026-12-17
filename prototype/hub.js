@@ -19,7 +19,9 @@ export function hub(selection,preview,launch,home){
     $('notice').textContent=store.warning;
     $('career').textContent=data.next>100?'Carrera completa':`Carrera · ${data.next}/100`;
   }
-  function page(title,subtitle,back=home,compact=false){
+  function page(title,subtitle,back=home,compact=false,lineup=false){
+    panel.classList.toggle('lineup',lineup);
+    panel.classList.remove('brief');
     preview(active);panel.hidden=false;panel.classList.toggle('compact',compact);
     $('panelTitle').textContent=title;$('intro').textContent=subtitle;
     list.replaceChildren();$('return').onclick=back;panel.scrollTop=0;wallet();
@@ -47,18 +49,21 @@ export function hub(selection,preview,launch,home){
     page('Escuela','Practica una habilidad por licencia. Repite para mejorar tu medalla.');
     licenses.forEach((name,i)=>add(`${i+1} · ${name}`,medals[data.medals[i+1]||0],()=>brief(school(i+1)),'lesson'+(i+1)));
   }
-  function modes(){
-    page('Pruebas','Elige cómo quieres conducir');
-    const featured=['dunes','kart','street'];
-    for(const kind of [...featured,...Object.keys(events).filter(k=>!featured.includes(k))])add(events[kind],descriptions[kind],()=>{
-      if(['cup','raid','formula'].includes(kind))series(kind);
-      else if(kind==='dunes')pickVehicle({kind,series:kind,track:2});
-      else if(kind==='kart'){choose(19);brief({kind,series:kind,track:selection.track});}
-      else if(kind==='street')brief({kind,series:'street',track:1+8*Math.floor(selection.track/8)});
-      else brief({kind,track:selection.track});
-    },'event-'+kind);
+  function openEvent(kind,back=home){
+    if(['cup','raid','formula'].includes(kind))series(kind,back);
+    else if(kind==='dunes')pickVehicle({kind,series:kind,track:2},back);
+    else if(kind==='kart'){choose(19);brief({kind,series:kind,track:selection.track},back);}
+    else if(kind==='street')brief({kind,series:kind,track:1+8*Math.floor(selection.track/8)},back);
+    else brief({kind,track:selection.track},back);
   }
-  function series(kind){
+  function modes(){
+    page('Pruebas','');
+    const featured=['dunes','kart','street'];
+    for(const kind of [...featured,...Object.keys(events).filter(k=>!featured.includes(k))]){
+      add(events[kind],descriptions[kind],()=>openEvent(kind,modes),'event-'+kind);
+    }
+  }
+  function series(kind,back=home){
     const cup=data.cups[kind];
     if(cup){
       page(events[cup.series],`Prueba ${cup.round+1} de 3 · ${Drive.cars[cup.model].name} · ${cup.scores[0]} puntos`);
@@ -72,35 +77,57 @@ export function hub(selection,preview,launch,home){
     }
     const event=heat(kind,selection.track,0);active=event;
     if(kind==='cup'){brief(event);return;}
-    pickVehicle(event);
+    pickVehicle(event,back);
   }
-  function pickVehicle(event){
+  function pickVehicle(event,back){
     active=event;
-    const kind=event.kind;
-    const models=kind==='formula'?[14,15]:[12,13,16,17,18];
-    function pick(model){
-      choose(model);selection.track=event.track;
-      page(events[kind],descriptions[kind],home,true);
-      for(const i of models)add(Drive.cars[i].name,
-        ['4×4 · tracción','Buggy · propulsión','Velocidad punta','Carga en curva','Ford · Sainz 2025','Audi · Sainz 2024','Toyota · Alonso 2020'][i-12],()=>pick(i),'vehicle'+i,model===i);
-      add('Preparar salida','',()=>brief(event),'prepare');
+    const kind=event.kind,models=kind==='formula'?[14,15]:[12,13,16,17,18];
+    const short=['4×4','Buggy','Vórtice','Cénit','Ford','Audi','Toyota'];
+    const detail=['4×4 · Tracción','Buggy · Propulsión','Velocidad punta','Carga en curva',
+      'Ford · Carlos Sainz 2025','Audi · Carlos Sainz 2024','Toyota · Fernando Alonso 2020'];
+    choose(models.includes(selection.model)?selection.model:models[0]);
+    selection.track=event.track;
+    page(kind==='raid'?'Dakar':events[kind],'',back,false,true);
+    const spec=document.createElement('div');spec.id='spec';spec.setAttribute('aria-live','polite');
+    const grid=document.createElement('div');grid.id='vehicles';
+    list.append(spec,grid);
+    function update(){
+      const car=Drive.cars[selection.model];
+      spec.replaceChildren();
+      const title=document.createElement('h3');title.textContent=car.name;
+      const subtitle=document.createElement('small');subtitle.textContent=detail[selection.model-12];
+      spec.append(title,subtitle);
+      for(const [key,name] of [['speed','Velocidad'],['grip','Agarre'],['accel','Aceleración']]){
+        const label=document.createElement('label'),bar=document.createElement('progress');
+        bar.max=100;bar.value=car[key];label.append(name,bar);spec.append(label);
+      }
+      for(const button of grid.children)button.setAttribute('aria-pressed',String(button.id==='vehicle'+selection.model));
     }
-    pick(models.includes(selection.model)?selection.model:models[0]);
+    for(const i of models){
+      const b=add(short[i-12],'',()=>{choose(i);preview(event);panel.hidden=false;update();},'vehicle'+i);
+      b.setAttribute('aria-label',Drive.cars[i].name+' · '+detail[i-12]);
+      grid.append(b);
+    }
+    update();startButtons(event);
   }
   function choose(model){
     if(selection.model!==model){selection.model=model;selection.paint=Drive.cars[model].color;}
   }
-  function brief(event){
+  function brief(event,origin){
     const {level,lesson,kind,round,track}=event;
     selection.track=track;active=event;
     const setup=options(event,selection.help,data,selection.model);
-    const back=level?()=>career(event.season):lesson?lessons:kind==='dunes'?()=>pickVehicle(event):event.round!==undefined?()=>series(kind):modes;
+    const back=origin||(level?()=>career(event.season):lesson?lessons:event.round!==undefined?()=>series(kind):modes);
     page(label(event),'',back,true);
+    panel.classList.add('brief');
     const {goal}=challenge(event,setup);
     const coaching={brake:'Gas o automático, luego frena.',draft:'Desliza a la izquierda al salir.',stunts:'Derecha en la primera rampa, izquierda en la segunda.',drift:'Frena al girar.',speed:'Sube el turbo en marcha.',boost:'Desliza la palanca hacia arriba.',duel:'Guarda el turbo para la mitad.',drag:'En manual pulsa + al ver ¡Sube!'};
     $('intro').textContent=`${kind==='dunes'?'Desierto':tracks[track][0]} · ${Drive.cars[selection.model].name}${round!==undefined?` · ${round+1}/3`:''}`;
     const info=document.createElement('p');info.className='goal';info.textContent=goal;list.append(info);
     const tip=document.createElement('p');tip.textContent=(coaching[kind]||'')+(setup.ease?` Ayuda extra ${setup.ease}`:'');list.append(tip);
+    startButtons(event);
+  }
+  function startButtons(event){
     for(const help of [true,false]){
       if(event.series&&data.cups[event.series]&&help!==data.cups[event.series].help)continue;
       add(help?'Automático':'Manual','',()=>{panel.hidden=true;launch(help,event);},help?'goAuto':'goManual',help===selection.help);
@@ -176,8 +203,8 @@ export function hub(selection,preview,launch,home){
     return null;
   }
   $('career').onclick=()=>career();$('events').onclick=modes;$('school').onclick=lessons;
-  $('raid').onclick=()=>series('raid');$('formula').onclick=()=>series('formula');
+  for(const button of $('disciplines').children)button.onclick=()=>openEvent(button.id);
   $('workshop').onclick=workshop;$('trophies').onclick=trophies;
   wallet();
-  return {store,results,ghost,clear(){active=null;panel.hidden=true;wallet();}};
+  return {store,results,ghost,best:(e,s)=>data.records[record(e,s)],clear(){active=null;panel.hidden=true;wallet();}};
 }

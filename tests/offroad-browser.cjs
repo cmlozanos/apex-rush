@@ -20,7 +20,7 @@ const assert=require('node:assert/strict');
   await p.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/prototype/sw.js'));
   await ctx.setOffline(true);
   for(const [series,model] of [['raid',12],['formula',15]]){
-    await p.tap('#'+series);await p.tap('#vehicle'+model);await p.tap('#prepare');await p.tap('#goAuto');
+    await p.tap('#'+series);await p.tap('#vehicle'+model);await p.tap('#goAuto');
     const cdp=await ctx.newCDPSession(p);
     for(let n=0;n<4;n++)for(const [type,x] of [['touchStart',380],['touchMove',500],['touchEnd',0]]){
       await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:300}]:[]});

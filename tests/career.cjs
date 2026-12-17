@@ -28,7 +28,7 @@ const assert=require('node:assert/strict');
   await p.tap('#home');await p.tap('#workshop');await p.tap('#part-engine');
   await p.waitForSelector('#part-engine:text("1/3")');await p.tap('#home');
   for(const [mode,first] of [['raid',12],['formula',14]]){
-    await p.tap('#'+mode);await p.tap('#vehicle'+(first+1));await p.tap('#prepare');await p.tap('#goAuto');
+    await p.tap('#'+mode);await p.tap('#vehicle'+(first+1));await p.tap('#goAuto');
     await p.waitForSelector(mode==='raid'?'#objective:text("Baliza")':'#objective:text("Sector")');
     await p.waitForFunction(()=>parseInt(document.querySelector('#speed').textContent)>55);
     await p.tap('#home');

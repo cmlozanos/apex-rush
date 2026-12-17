@@ -24,10 +24,6 @@ button:focus-visible{outline:4px solid #ffcf52;outline-offset:3px}
 h1 i,#counter{color:#dcff41}
 #summary,#category{margin:1.2vh 0 2vh;font-size:clamp(14px,2.6vh,22px);text-shadow:0 2px 5px #000}
 #picks,#modes,#carousel,#rotate,#paints{display:flex;gap:8px;align-items:center}
-#picks{margin-bottom:2vh;flex-direction:column}
-#picks button{width:100%;display:flex;align-items:center;text-align:left;background:#1d3157ed;gap:10px}
-#picks small{color:#94d9ff;min-width:29%;font-size:.83em}
-#picks strong{flex:1;font-weight:400}
 #menu button{font-size:clamp(15px,min(2.25vw,3.1vh),22px);padding:7px 10px}
 #modes button,#select,#resume{flex:1;background-color:#344366;width:100%}
 #menu #select,#menu #resume{background:#deff42}
@@ -52,7 +48,6 @@ h1 i,#counter{color:#dcff41}
  #menu section{width:48vw;margin-left:1vw}
  #menu button{padding:3px 5px}
  #summary,#category{margin:3px 0;font-size:14px}
- #picks{gap:4px;margin-bottom:6px}
  #meters{grid-template-columns:repeat(3,1fr);font-size:12px;gap:1px 7px}
  #carousel{margin-top:0}
 }
@@ -83,13 +78,6 @@ h1 i,#counter{color:#dcff41}
 
 #reserve{position:absolute;bottom:calc(var(--size)*.88 + 6px);right:calc(max(46px,var(--size)*.53) + max(46px,var(--size)*.44) + 2 * clamp(5px,1vw,16px));border-radius:12px;background:#102340ed;color:#ddff40;font:700 clamp(14px,2.7vh,20px) Arial!important;padding:4px 7px}
 #pad.assisted #reserve{right:0}
-#hub{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin-bottom:2vh}
-#hub button{grid-column:span 3;background:#25395d}
-#hub button:nth-last-child(-n+3){grid-column:span 2}
-#hub #career,#choices .primary{background:#deff42;color:#10172a}
-#hub #raid{background:linear-gradient(110deg,#ae4317,#842217)}
-#hub #formula{background:linear-gradient(110deg,#c52857,#831743)}
-#quickLabel{display:block;color:#9df5e3;font-size:15px;margin-bottom:5px}
 #menu #activities{margin:auto;width:min(810px,94%);max-height:calc(100% - 92px);align-self:flex-end;margin-bottom:12px;border-radius:22px;background:#0b142df5;padding:0 16px 16px;overscroll-behavior:contain}
 #menu #activities.compact{width:min(44vw,480px);margin:0 0 0 2vw;align-self:center;max-height:92%}
 #panelHead{display:flex;align-items:center;gap:12px;position:sticky;top:0;background:#0b142d;padding:10px 0;z-index:1}
@@ -110,23 +98,123 @@ h1 i,#counter{color:#dcff41}
 #objective:not(:empty)~#cue{top:calc(clamp(78px,13vh,100px) + 10vh)}
 #shift{position:absolute;right:4%;top:38%;min-height:48px;background:#deff42;color:#0b142d;border:0;border-radius:12px;font-size:17px}
 @media(min-aspect-ratio:1001/1000) and (max-height:540px){
- #menu #lobby{width:min(56vw,540px)}#menu h1{font-size:min(10vh,7vw)!important}
- #hub{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:4px}
- #hub button,#hub button:nth-last-child(-n+3){grid-column:span 1}#hub #career{grid-column:span 2}
- #menu #hub button{font-size:clamp(13px,2.1vw,16px);padding:3px}
- #picks{flex-direction:row;gap:5px;margin-bottom:5px}#picks button{gap:3px;justify-content:center}#picks small{display:none}
- #picks strong{font-size:14px;text-align:center}#quickLabel{font-size:12px;margin:0}
  #menu #activities.compact{width:48vw}#menu #activities{max-height:calc(100% - 73px);margin-bottom:4px}
  #objective{top:68px}#objective:not(:empty)~#cue{top:110px}
 }
 @media(max-aspect-ratio:1/1){
  #menu #activities.compact{margin:auto auto 1vh;width:94%;align-self:flex-end;max-height:57%}
- #menu #activities{max-height:calc(100% - 86px)}#menu #lobby{max-height:66%}
- #menu #lobby h1{font-size:min(10vw,6vh)!important}
- #hub{gap:5px;margin-bottom:7px}#summary{margin:4px 0 8px}#picks{margin-bottom:7px}
+ #menu #activities{max-height:calc(100% - 86px)}
  #objective{max-width:97%;white-space:normal;line-height:1.45;width:max-content}
 }
 
 #pad.sport:not(.assisted) [data-key=brake],#pad.explore [data-key=brake]{margin-left:auto;order:0}
 #recover{position:absolute;right:3%;top:38%;min-height:46px;background:#deff42;color:#10172a;border:none;border-radius:12px;padding:6px 12px;font-size:16px}
-#picks strong{overflow-wrap:anywhere}
+/* Shared full-screen stage: keep the model in view above the action strip. */
+#menu{--gap:clamp(6px,1.3vh,14px);--inset:clamp(12px,3vw,64px)}
+#menu #lobby,#menu #activities.lineup{
+  display:flex;flex-direction:column;width:100%;height:100%;max-height:none;
+  margin:0;padding:var(--gap) var(--inset) max(var(--gap),env(safe-area-inset-bottom));
+  background:linear-gradient(0deg,#060e24f5,transparent 42%);border-radius:0;
+}
+#lobby h1{font-size:min(6vw,9vh)!important}
+#summary:empty,.lineup #wallet,.lineup #intro,#intro:empty,#rank:empty{display:none}
+#quick,#spec{width:min(43vw,510px);margin:auto 0}
+#quickLabel{display:block;color:#a3ffec;font-size:clamp(14px,2.4vh,20px);margin-bottom:var(--gap)}
+#picks{gap:var(--gap);margin-bottom:var(--gap);align-items:stretch}
+#picks button{flex:1;display:flex;align-items:center;justify-content:space-between;background:#101f40ed;gap:8px;min-width:0}
+#picks small{color:#92e6fd}
+#picks strong{font-weight:400;overflow-wrap:anywhere}
+#menu #modes button,#menu #choices :is(#goAuto,#goManual){flex:1;text-align:center;padding:5px;font-size:clamp(15px,2.5vh,21px)}
+#menu #modes [aria-pressed=true],#menu #choices button.primary,#menu #hub #career{background:#deff42;color:#10172a}
+#library{display:grid;gap:var(--gap)}
+#hub,#disciplines{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--gap)}
+#menu #hub button{background:#162644ef;padding:4px;font-size:clamp(14px,2.3vh,19px);line-height:1.3}
+#menu #disciplines button{
+  position:relative;isolation:isolate;display:flex;align-items:flex-end;justify-content:center;
+  height:clamp(70px,21vh,218px);padding:0 2px .4em;line-height:1.32;font-size:clamp(15px,2.9vh,26px);
+  background:linear-gradient(155deg,var(--tint),#131832 96%);overflow:hidden;
+  text-shadow:0 2px 4px #000;transition:transform .16s;
+}
+#disciplines button::before{content:'';position:absolute;inset:0;z-index:-2;background:linear-gradient(125deg,transparent 56%,#fff2 56% 63%,transparent 63% 69%,#fff2 69% 71%,transparent 71%)}
+#disciplines img{position:absolute;top:1%;height:75%;width:98%;object-fit:contain;z-index:-1;pointer-events:none}
+#disciplines button:active{transform:scale(.96)}
+#raid{--tint:#ec893c}#formula{--tint:#f33357}#dunes{--tint:#ffba58}#kart{--tint:#0dbfaa}#street{--tint:#8246ef}
+#menu[data-screen=pause] #lobby{justify-content:center;align-items:center;background:#071127aa}
+#menu #resume{flex:none;width:min(290px,85vw);color:#111532}
+#menu[data-screen=finish] #summary{margin:0;color:#deff42}
+.lineup #panelHead{background:none;padding:0;position:static;max-width:50%}
+.lineup #panelTitle{font-size:clamp(19px,4.3vh,40px);text-shadow:0 2px 5px #08152e}
+.lineup #choices{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr auto auto;gap:var(--gap);min-height:0}
+#spec,#vehicles{grid-column:1/-1}
+#spec h3{font-size:clamp(20px,4.7vh,42px);margin:0;line-height:1.4}
+#spec small{display:block;color:#abf5ff;font-size:clamp(14px,2.5vh,22px);margin:0 0 var(--gap)}
+#spec label{display:flex;align-items:center;justify-content:space-between;font-size:clamp(14px,2.6vh,21px);line-height:1.65}
+#spec progress{width:54%;height:12px;accent-color:#dcff41}
+#vehicles{display:flex;gap:var(--gap)}
+#menu #vehicles button{flex:1;text-align:center;padding:3px 1px;background:#102240ee;line-height:1.4}
+#menu #vehicles [aria-pressed=true]{background:#244760;color:#9dfffc;box-shadow:inset 0 -4px #71ffe1}
+#pad.sport.assisted [data-key=brake]{margin-left:auto}
+#objective{font-variant-numeric:tabular-nums}
+@media(min-aspect-ratio:1001/1000) and (max-height:540px){
+  #menu #lobby h1{font-size:clamp(25px,8vh,40px)!important}
+  #quick{width:54vw}
+  #picks{flex-direction:row}
+  #picks small,#quickLabel{display:none}
+  #menu #picks button{font-size:14px;line-height:1.2;gap:2px;justify-content:center;padding:3px}
+  #menu #hub button{font-size:13px}
+  #menu #disciplines button{height:clamp(59px,20vh,106px);font-size:14px;padding-bottom:3px}
+  #disciplines img{height:68%}
+  #spec{width:47vw}
+  #spec label{line-height:1.45}
+  #spec small{margin:0}
+  #menu #vehicles button{font-size:14px}
+  #menu[data-screen=finish] #summary{font-size:13px}
+}
+@media(max-aspect-ratio:1/1){
+  #menu #lobby,#menu #activities.lineup{background:linear-gradient(#07132b9e,transparent 14%),linear-gradient(0deg,#07132b 8%,#07132bea 32%,transparent 60%)}
+  #menu #lobby h1{font-size:min(8vw,6vh)!important}
+  #quick,#spec{width:100%;margin:auto 0 var(--gap)}
+  #menu #lobby h1,.lineup #panelHead{min-height:62px;display:flex;align-items:center;gap:.2em}
+  #menu #disciplines button{height:clamp(78px,16vw,146px);font-size:clamp(14px,2.5vw,21px)}
+  #disciplines img{height:62%}
+  #menu #hub button{font-size:clamp(13px,2vw,18px)}
+  #picks button{padding:5px 10px}
+  #spec progress{width:58%}
+}
+@media(max-width:530px){
+  #menu{--gap:6px;--inset:10px}
+  #menu #lobby h1{font-size:6.7vw!important}
+  #menu #hub,#disciplines{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+  #menu #disciplines button{font-size:13px;line-height:1.18;align-items:flex-start;padding:46px 0 0;height:84px}
+  #disciplines img{height:52%}
+  #menu #hub button{font-size:13px;padding:2px 0;overflow-wrap:anywhere}
+  #menu #vehicles button{font-size:14px}
+  #menu #panelHead{max-width:100%}
+  .lineup #panelTitle{font-size:18px}
+  #spec h3{font-size:24px}
+  #spec label,#spec small{font-size:16px}
+  #menu #vehicles{gap:4px}
+}
+
+@media(min-height:541px){
+  #menu #picks button{display:grid;grid-template-columns:1fr auto;text-align:left;line-height:1.35;padding:9px 12px;gap:3px}
+  #picks button small{grid-column:1/-1;font-size:14px}
+  #picks strong{font-size:clamp(15px,1.9vw,22px)}
+}
+@media(max-height:400px){
+  #draft{top:37%;font-size:13px;padding:3px 7px}
+  #objective{font-size:14px;line-height:1.4}
+}
+#menu[data-screen=pause] #summary{white-space:pre-line;text-align:center;max-width:90%;line-height:1.65}
+#menu[data-screen=pause] h1{display:none}
+@media(prefers-reduced-motion:reduce){#disciplines button{transition:none}}
+
+.brief #wallet{display:none}
+.brief #choices{grid-template-columns:1fr 1fr}
+.brief #choices button:only-of-type{grid-column:1/-1}
+@media(max-height:540px) and (min-aspect-ratio:1001/1000){
+  #menu #activities.brief{width:54vw;max-height:96%;padding:0 10px 8px}
+  .brief #panelHead{padding:4px 0}
+  #menu .brief p{font-size:14px;line-height:1.4;margin:3px 0}
+  .brief #choices{gap:4px}
+}

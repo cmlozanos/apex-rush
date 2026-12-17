@@ -83,7 +83,7 @@ function init(){
       ghostMesh.traverse(o=>{if(o.material){o.material.transparent=true;o.material.opacity=.34;o.material.depthWrite=false;}});
       vehicleGroup.add(ghostMesh);
     }
-    const grid=['garage','panel'].includes(mode)?[state]:[state,...state.rivals];
+    const grid=mode==='race'?[state,...state.rivals]:[state];
     fleet=grid.map((r,i)=>{
       const model=i?r.model:selection.model;
       const shadow=new T.Mesh(new T.PlaneGeometry(2.65,4.95),new T.ShaderMaterial({
@@ -120,6 +120,7 @@ function init(){
     scene.fog.color.setHex(dark?0x8c4a87:tracks[selection.track][2]);
     const level=adaptive.level;
     if(explore){
+      if(camera.view?.enabled)camera.clearViewOffset();
       explore.draw(camera,level,motion);
       sky.position.copy(camera.position);
       render(scene,camera,level);
@@ -131,11 +132,13 @@ function init(){
     sky.material.uniforms.offscreen.value=level>=2;
     scenery(s.d,level);
     drawWake(s,level,motion&&mode==='race');
+    let ghostGap;
     if(ghostMesh){
       const frame=s.time*5,base=Math.floor(frame),sample=ghost[base];ghostMesh.visible=!!sample;
       if(sample){
         const ahead=ghost[base+1]||sample;
         const [d,x,branch,air]=sample.map((v,i)=>i===2?v:v+(ahead[i]-v)*(frame-base));
+        ghostGap=Math.round(s.d-d/10);
         ghostMesh.position.copy(point(d/10,x/10,air/10+.06,branch));
         const next=point(d/10+1,x/10,0,branch);
         ghostMesh.rotation.y=-Math.atan2(next.x-ghostMesh.position.x,ghostMesh.position.z-next.z);
@@ -180,6 +183,13 @@ function init(){
     camera.position.copy(point(s.d-back,lateral,menu?2.35:3.3+s.air*.64,s.branch));
     const target=point(s.d+(menu?0:10),menu?(portrait?0:-3.2):wide?s.x:s.x*.72,menu?(portrait?-1.75:.86):.6+s.air*.43,s.branch);
     camera.fov=(menu?38:48+pull*9+(motion?boostView*2:0))+Math.max(0,1-camera.aspect)*43;
+    const showcase=mode==='menu'||mode==='finish'||(mode==='panel'&&$('activities').classList.contains('lineup'));
+    if(showcase){
+      const w=canvas.clientWidth,h=canvas.clientHeight;
+      const y=portrait?(mode==='panel'?-.105:-.06):h<=400?.135:.115;
+      if(!portrait&&h<=400)camera.fov=42;
+      camera.setViewOffset(w,h,!portrait&&h<=540?-w*.075:0,h*y,w,h);
+    }else if(camera.view?.enabled)camera.clearViewOffset();
     camera.updateProjectionMatrix();camera.lookAt(target);
     if(!menu&&motion)camera.rotateZ(-Drive.curve(s.d)*s.v*.15-s.yaw*.1);
     sky.position.copy(camera.position);
@@ -189,7 +199,11 @@ function init(){
       trackCue(s);
     const count=s.rivals.filter(o=>!o.out).length;
     const rank=count?`${s.rank}º / ${count+1}`:'';
-    const objective=session&&session.event.kind!=='quick'?hud(session,s):'';
+    let objective=session&&session.event.kind!=='quick'?hud(session,s):'';
+    if(session?.event.kind==='time'){
+      if(session.best)objective+=` · Récord ${session.best.toFixed(1)} s`;
+      if(ghostGap!==undefined)objective+=` · ${ghostGap>=0?'+':''}${ghostGap} m`;
+    }
     for(const [id,value] of [['rank',rank],['speed',Math.round(s.v*3.6)+' km/h'],['cue',cue],['objective',objective]]){
       if($(id).textContent!==value)$(id).textContent=value;
     }
@@ -266,10 +280,16 @@ function init(){
   function show(next){
     mode=next;
     $('menu').hidden=next==='race';$('race').hidden=$('pause').hidden=next!=='race';
-    $('hub').hidden=$('quickLabel').hidden=next==='pause';
+    $('library').hidden=$('quick').hidden=next==='pause';
+    $('menu').dataset.screen=next;
     $('shift').hidden=next!=='race'||!state.drag||state.assisted;
-    $('picks').hidden=$('modes').hidden=next==='pause';$('resume').hidden=next!=='pause';
-    $('summary').textContent=next==='finish'?`¡Meta! ${state.rank}º · ${state.time.toFixed(2)} s · +10 ★`:next==='pause'?'Pausa':selection.help?'Acelera y gira solo':'Pisa Gas y gira el volante';
+    $('resume').hidden=next!=='pause';
+    $('summary').textContent=next==='finish'?`¡Meta! ${state.rank}º · ${state.time.toFixed(2)} s · +10 ★`:'';
+    if(next==='pause'){
+      const place=explore?'Dunas':tracks[selection.track][0];
+      const help=state.assisted?(explore?'Automático · Gira el volante':'Automático · Desliza para girar'):'Manual · Usa Gas y el volante';
+      $('summary').textContent=`Pausa · ${place}\n${Drive.cars[state.model].name} · ${help}`;
+    }
     if(next==='race'){
       cockpit.mode(state.assisted);
       $('pad').classList.toggle('sport',!state.arcade);
@@ -279,7 +299,7 @@ function init(){
       $('recover').hidden=!explore;
       if(explore){
         $('wheel').hidden=false;
-        $('rank').textContent='';$('objective').textContent='Dunas · Libre';
+        $('rank').textContent='';$('objective').textContent='';
         $('reserve').hidden=$('draft').hidden=true;
       }
       canvas.focus();
@@ -289,7 +309,7 @@ function init(){
   }
   let aim=null;
   function preview(event){
-    mode='panel';sync();ghost=null;
+    mode='panel';$('menu').dataset.screen=mode;sync();ghost=null;
     $('menu').hidden=false;$('race').hidden=$('pause').hidden=$('rotate').hidden=true;
     $('lobby').hidden=$('picker').hidden=true;
     loadTrack(event||{});
@@ -305,6 +325,7 @@ function init(){
     const setup=options(event,help,app.store.data,selection.model);
     state=Drive.create(help,selection.model,setup);
     session=createRun(event,setup,state);session.id=sessionId+'-'+(++run);
+    if(event.kind==='time')session.best=app.best(event,state);
     ghost=app.ghost(event,state);mode='race';vehicles();
     if(event.kind==='dunes'){
       clear(trackGroup);clear(vehicleGroup);

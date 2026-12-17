@@ -20,7 +20,7 @@ El microensayo mide 180 estados de carrera a 800×450, 80 bandas, seis coches si
 
 Con `make run`, abre [Apex Rush 3D](http://127.0.0.1:4196/prototype/). No sustituye la versión clásica. Usa WebGL 1, Three.js r160 local ([MIT](prototype/THREE-LICENSE.txt)) y el perfil, retos y puntos de Family V2. Caché propia. Si vienes de la versión antigua, recarga con conexión para que el navegador detecte el nuevo worker y vuelve a cargar una vez instalado. En adelante el juego busca cambios al abrir, recuperar el foco o la conexión, volver a Inicio y cada minuto en el menú visible. Una actualización completa se aplica en el menú, sin cortar la carrera ni borrar datos.
 
-- **[Carrera y copas](docs/career.md)**: 100 fases en diez temporadas, Escuela y Taller. En el [menú](docs/menu-3d.png) entra directamente en Dakar o Fórmula 1 para elegir vehículo.
+- **[Carrera y copas](docs/career.md)**: 100 fases en diez temporadas, Escuela y Taller. En el [menú](docs/menu-3d.png) toca Dakar, Fórmula 1, Dunas, Karting o Urbano. En el selector toca un coche y arranca directamente con Automático o Manual.
 - **Garaje**: cambia con las flechas o deslizando el nombre; arrastra el coche para girarlo o usa los controles de giro. Las barras comparan velocidad, aceleración, agarre, derrape, nitro, resistencia y salto. Hay veinte carrocerías, pintura de fábrica y seis colores. Confirma con Elegir. Se recuerdan coche, pintura y última modalidad en el dispositivo si se permite almacenamiento. La pista se conserva durante la sesión.
 - **Circuitos**: cambia con las flechas o desliza el escenario. 24 trazados en ocho escenarios. Las curvas, pendientes, rampas y bifurcaciones dependen de la pista y la prueba.
 - **[Disciplinas](docs/career.md#disciplinas)**: Fórmula 1 y Karting recorren circuitos cerrados; Dakar sigue etapas y Dunas permite explorar libremente. No hay nitro en esas cuatro modalidades. Pruebas → Urbano · Nitro conserva el impulso arcade.
@@ -28,7 +28,7 @@ Con `make run`, abre [Apex Rush 3D](http://127.0.0.1:4196/prototype/). No sustit
 - **Turbo**: desliza la palanca hacia arriba y suelta (teclado: espacio). Repite durante el aviso azul para sincronizar o haz dos activaciones rápidas para impulso explosivo o sobrecarga si estaba lleno. En manual mantén Gas. El freno corta el impulso. Se recarga con derrapes, giros y aterrizajes.
 - En Costa Esmeralda, carrera rápida: rampa derecha en el metro 400, bifurcación en el 800 y reunión en el 1200. La rampa izquierda del 1550 inicia el tirabuzón. El giro es programado y las colisiones se aproximan por posición y altura. Sin sonido.
 
-`make check-3d` valida modelo y sintaxis. `make browser-3d` y `make tablets` con servidor activo, Playwright y Chromium como arriba. [Validación de la ampliación](docs/tablets.md) · [Primer prototipo, histórico](docs/3d.md).
+`make check-3d` valida modelo y sintaxis. `make browser-3d`, `make layout` y `make tablets` con servidor activo, Playwright y Chromium como arriba. [Validación de la ampliación](docs/tablets.md) · [Primer prototipo, histórico](docs/3d.md).
 
 ### Adelantar en automático
 
