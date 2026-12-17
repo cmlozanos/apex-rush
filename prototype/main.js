@@ -92,7 +92,7 @@ function init(){
         fragmentShader:`varying vec2 v;uniform float soft;void main(){float a=1.-smoothstep(1.-soft,1.,length(v));gl_FragColor=vec4(.025,.03,.09,.8*a);}`
       }));
       shadow.geometry.rotateX(-Math.PI/2);vehicleGroup.add(shadow);
-      return {model,shadow,variants:new Map(),ride:suspension()};
+      return {model,raid:r.raid,shadow,variants:new Map(),ride:suspension()};
     });
   }
   function vehicle(entry,level,player){
@@ -100,8 +100,8 @@ function init(){
     if(entry.body)entry.body.visible=false;
     if(!entry.variants.has(level)){
       const colors=[0xff5837,0x247bff,0xffdb2b,0xc05bff,0x27cc87];
-      const paint=state.series?colors[fleet.indexOf(entry)-1]:Drive.cars[entry.model].color;
-      const body=car(T,player?selection.paint:paint,entry.model,level,player?app.store.data.style[entry.model]:undefined);
+      const paint=state.series&&!entry.raid?colors[fleet.indexOf(entry)-1]:Drive.cars[entry.model].color;
+      const body=car(T,player?selection.paint:paint,entry.model,level,player?app.store.data.style[entry.model]:{number:entry.raid?.number});
       entry.variants.set(level,body);vehicleGroup.add(body);
     }
     entry.level=level;entry.body=entry.variants.get(level);
@@ -283,12 +283,15 @@ function init(){
     $('library').hidden=$('quick').hidden=next==='pause';
     $('menu').dataset.screen=next;
     $('shift').hidden=next!=='race'||!state.drag||state.assisted;
-    $('resume').hidden=next!=='pause';
+    $('pauseActions').hidden=next!=='pause';
     $('summary').textContent=next==='finish'?`¡Meta! ${state.rank}º · ${state.time.toFixed(2)} s · +10 ★`:'';
     if(next==='pause'){
       const place=explore?'Dunas':tracks[selection.track][0];
       const help=state.assisted?(explore?'Automático · Gira el volante':'Automático · Desliza para girar'):'Manual · Usa Gas y el volante';
       $('summary').textContent=`Pausa · ${place}\n${Drive.cars[state.model].name} · ${help}`;
+      if(session.event.round!==undefined)$('summary').textContent+='\nSalir conserva las etapas terminadas.';
+      $('exitRace').querySelector('use').setAttribute('href',session.event.kind==='quick'?'#homeIcon':'#backIcon');
+      $('resume').focus({preventScroll:true});
     }
     if(next==='race'){
       cockpit.mode(state.assisted);
@@ -348,8 +351,14 @@ function init(){
     }
     display(selection,mode);draw();
   }
-  $('garage').onclick=()=>{mode='garage';state=Drive.create(selection.help,selection.model);vehicles();show(mode);};
-  $('tracks').onclick=()=>{state=Drive.create(selection.help,selection.model);show('tracks');};
+  let beforePicker;
+  function openPicker(next){
+    beforePicker={...selection};
+    mode=next;state=Drive.create(selection.help,selection.model);vehicles();show(next);
+  }
+  $('garage').onclick=()=>openPicker('garage');
+  $('tracks').onclick=()=>openPicker('tracks');
+  $('pickerBack').onclick=()=>{Object.assign(selection,beforePicker);home();};
   $('prev').onclick=()=>browse(-1);$('next').onclick=()=>browse(1);
   $('select').onclick=()=>{save(selection);home();};
   $('paints').onclick=e=>{
@@ -377,6 +386,21 @@ function init(){
   };
   $('auto').onclick=()=>start(true);$('manual').onclick=()=>start(false);
   $('pause').onclick=()=>show('pause');$('resume').onclick=()=>show('race');
+  $('exitRace').onclick=()=>{
+    if(mode!=='pause'||locked||frozen)return;
+    const event=session.event;
+    session=ghost=null;
+    app.leave(event);
+  };
+  window.addEventListener('keydown',e=>{
+    if(e.code!=='Escape'||e.repeat||e.defaultPrevented||locked||frozen)return;
+    if(mode==='pause')$('resume').click();
+    else if(mode==='panel')$('return').click();
+    else if(mode==='garage'||mode==='tracks')$('pickerBack').click();
+    else if(mode==='finish')home();
+    else return;
+    e.preventDefault();
+  });
   $('race').onpointerdown=e=>{
     if(!running()||explore||!state.assisted||e.target.closest('#pad,#shift'))return;
     swipe={id:e.pointerId,x:e.clientX};$('race').setPointerCapture(e.pointerId);

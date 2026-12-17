@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 .PHONY: help install run check browser compare
 help:
-	@echo 'install: verificar Python 3 | run: jugar en localhost:4196 | check: modelo y recursos | browser: carrera con servidor activo | compare: prototipos | bundle: actualizar huella PWA | check-3d: modelo | browser-3d: pruebas con servidor activo | cups: salidas de pista y copas sin conexión | layout: interfaz y selector 3D | tablets: matriz de pantallas'
+	@echo 'install: verificar Python 3 | run: jugar en localhost:4196 | check: modelo y recursos | browser: carrera con servidor activo | compare: prototipos | bundle: actualizar huella PWA | check-3d: modelo | browser-3d: pruebas con servidor activo | cups: salidas de pista y copas sin conexión | layout: navegación, interfaz y selector 3D | tablets: matriz de pantallas'
 install:
 	python3 -c 'import http.server'
 run: install
@@ -37,6 +37,7 @@ browser-3d:
 
 .PHONY: cups tablets layout
 layout:
+	node tests/navigation.cjs
 	node tests/layout.cjs
 
 cups:

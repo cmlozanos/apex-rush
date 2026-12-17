@@ -225,8 +225,7 @@ export function car(T, color, index = 0, level = 1, style = {}) {
 
   const cyan = 0x78faff, glass = 0x132540;
   const {axle, half} = Drive.cars[index];
-  const rally = index >= 16 && index <= 18;
-  const raid = index === 12 || index === 13 || rally;
+  const raid = index === 12 || index === 13 || (index >= 16 && index <= 18);
   const kart = index === 19;
   const formula = index === 14 || index === 15;
   const radius = kart ? .215 : index === 18 ? .425 : raid ? .47 : index === 8 ? .48 : index === 9 ? .46 : .36;
@@ -265,7 +264,7 @@ export function car(T, color, index = 0, level = 1, style = {}) {
     const shoulder = Array.from({length:steps},(_,i) => new T.Color(colors[1])
       .lerp(new T.Color(colors[2]),(i/steps)**2));
     const bands = [colors[0],...shoulder,colors[2],colors[3],black];
-    const mainShell = rows[0][0] < -2 && !formula && !rally;
+    const mainShell = rows[0][0] < -2 && !formula && !raid;
     if (mainShell && index !== 11 && index !== 9) decal(sections,steps+1);
     sections.forEach((row,i) => {
       if (i && style.stripe) stripe(sections[i-1],row);
@@ -377,76 +376,6 @@ export function car(T, color, index = 0, level = 1, style = {}) {
     }
   }
 
-  function desert(buggy) {
-    const accent = buggy ? 0xff7030 : 0xd6ff40;
-    const width = buggy ? .57 : .86;
-    const roof = buggy ? 1.62 : 1.81;
-    shell([[-2.3,.48,.78,.51],[-1.45,width,1.04,.44],[-.83,width,1.13,.39],
-      [.85,width,1.12,.39],[1.48,.53,.87,.52],[2.28,.48,.84,.56]]);
-    [pipeX,pipeY,pipeSize] = [.35,.63,.094];
-    led(.27,.46,.745,.745,red,2.288);
-    if (buggy && style.stripe && level >= 0) stripe([[0,roof,-.51],[.56,roof,-.51]],[[0,roof,.61],[.56,roof,.61]]);
-    if (!buggy || level < 0) cabin(-1.08,-.48,.58,1.57,buggy ? .41 : .64,roof,1.09);
-    else {
-      bar(0,.56,roof-.075,roof,-.51,.61,carbon,paint);
-      panel(glass,[0,1.1,-1],[.56,1.1,-1],[.5,1.57,-.46],[0,1.57,-.46]);
-      bar(.09,.39,1,1.4,.08,.3,black,steel);
-    }
-    if (level < 0) return;
-    for (const z of [-axle,axle]) {
-      if (!buggy) fairing(z,.66,.59,.82,.35,paint);
-      for (const dir of [-1,1]) {
-        tube([.3,.56,z+dir*.42],[.84,.39,z],.036,steel);
-        if (level>0) tube([.31,.73,z+dir*.3],[.8,.58,z],.025,carbon);
-      }
-      tube([.47,1.04,z],[.84,.42,z],.048,accent);
-      if (level>0) for (let j=0;j<5;j++) {
-        const x = .54+j*.042, y = .92-j*.07;
-        tube([x,y,z],[x+.018,y-.03,z],.064,silver);
-      }
-    }
-    for (const z of [-.48,.56]) tube([.52,roof-.035,z],[width,.57,z*1.86],.045,accent);
-    tube([.51,roof-.035,.56],[.43,.72,2.21],.043,accent);
-    tube([0,.54,2.23],[.57,.54,2.23],.053,steel);
-    bar(0,.49,roof,roof+.085,-.46,-.32,black,carbon);
-    for (let i=0;i<5;i++) bar(i*.094+.012,i*.094+.087,roof+.014,roof+.072,-.47,-.458,0xffffdb);
-    if (buggy) {
-      bar(0,.56,.51,.59,-2.3,-2.15,carbon,steel);
-      led(.14,.42,.63,.68,0xfff4b2,-2.299);
-      tube([.54,.59,-.88],[.55,1.57,.52],.038,accent);
-      tube([.52,1.56,-.49],[.54,1.56,.6],.041,steel);
-      tube([.52,1.53,.54],[0,.89,1.52],.03,steel);
-      bar(0,.4,.82,1.04,1.12,1.97,carbon,black);
-      for (let i=0;i<6;i++) bar(.04,.32,1,1.09,1.2+i*.12,1.26+i*.12,steel,silver);
-      bar(.73,1.01,.19,.62,2.03,2.06,black);
-      led(.45,.62,.82,.86,red,2.249);
-      bar(.4,.63,.77,.95,2.11,2.24,carbon);
-    } else {
-      tube([.81,1,-.98],[.71,1.87,-.59],.058,black);
-      bar(.63,.78,1.83,1.94,-.68,-.42,carbon,black);
-      bar(.78,1.02,.92,1.01,-.68,-.54,black,paint);
-      bar(0,.59,.65,.73,-2.3,-2.22,0xffffdf);
-      // Twin spare tyres leaned forward against the rear cage.
-      const count = segments/2;
-      const tyre = (i,r,d) => {
-        const t = 2*Math.PI*i/count;
-        return [.38+r*Math.cos(t),1.15+r*.87*Math.sin(t)+d*.5,1.89-r*.5*Math.sin(t)+d*.87];
-      };
-      const section = i => [tyre(i,.36,-.16),tyre(i,.36,.14),tyre(i,.2,.14),tyre(i,.14,.145)];
-      for (let i=0;i<count;i++) {
-        strip(section(i),section(i+1),[i%2 ? black : carbon,black,steel]);
-        panel(carbon,tyre(i,.14,.145),tyre(i+1,.14,.145),tyre(0,0,.145));
-      }
-      for (const x of [.33,.69]) panel(accent,[x,.89,2.219],[x+.045,.89,2.219],
-        [x+.045,1.55,1.855],[x,1.55,1.855]);
-      // Race number 17 on the side windows.
-      panel(0xffffff,[.834,1.09,-.26],[.834,1.09,.26],[.834,1.46,.26],[.834,1.46,-.26]);
-      for (const side of [-1,1]) lettering('17',.059,(x,y) => [side*.839,1.275+y,-side*x]);
-      bar(.48,.79,.62,.81,2.05,2.253,carbon,steel);
-      led(.51,.77,.68,.71,red,2.27);
-    }
-  }
-
   function singleSeater(swept) {
     const accent = swept ? 0xffdb31 : 0x33f8ec;
     const nose = swept ? .165 : .105;
@@ -529,28 +458,69 @@ export function car(T, color, index = 0, level = 1, style = {}) {
   }
 
   function rallyRaid() {
-    const wide = index === 16, electric = index === 17;
-    const accent = wide ? 0xff9835 : electric ? 0xff4135 : 0xeff6ff;
-    const nose = wide ? 1.08 : electric ? .76 : .93;
-    const roof = wide ? 1.76 : electric ? 1.68 : 1.83;
-    const door = electric ? .73 : .85;
+    const santana = index === 12, ebro = index === 13, ford = index === 16, aston = index === 17;
+    // Factory paint stays selectable; the race trim belongs to each body.
+    const accent = santana ? 0x008c85 : ebro ? 0xec3264 : ford ? 0xff8326 : aston ? 0xc5fc38 : 0xe32235;
+    const trim = santana ? carbon : ebro ? 0x143b76 : ford ? 0xffffff : black;
+    const nose = santana ? 1.02 : ebro ? .91 : ford ? 1.08 : aston ? .79 : .93;
+    const roof = santana ? 1.81 : ebro ? 1.73 : ford ? 1.76 : aston ? 1.62 : 1.83;
+    const door = santana ? .88 : ebro ? .84 : ford ? .89 : aston ? .8 : .85;
+    const deck = ebro ? 1.28 : aston ? 1.05 : .88;
     [pipeX,pipeY,pipeSize] = [.39,.61,.085];
-    // Narrow waist between the arches; separate shoulders leave the tyres exposed.
-    shell([[-2.29,wide ? .88 : .67,nose,.55],[-axle,.64,1.1,.42],
+    shell([[-2.29,ford || santana ? .88 : .71,nose,.55],[-axle,.64,aston ? .99 : 1.1,.42],
       [-.84,door-.02,1.16,.37],[.82,door-.02,1.13,.37],
-      [axle,.62,electric ? 1.22 : .93,.46],[2.29,electric ? .55 : .78,electric ? 1.04 : .88,.49]]);
-    if (electric) cabin(-1.36,-.66,.17,1.96,.51,roof,1.12,carbon);
-    else if (wide) cabin(-1.06,-.5,.49,1.08,.63,roof,1.12);
-    else cabin(-.89,-.37,.69,.95,.65,roof,1.12);
+      [axle,.62,deck+.06,.46],[2.29,ebro ? .81 : .78,deck,.49]]);
+    const [screen,front,back,hatch,width] = santana ? [-1.08,-.48,.58,1.38,.64] :
+      ebro ? [-1.23,-.55,1.23,2.12,.63] : ford ? [-1.06,-.5,.49,1.08,.63] :
+      aston ? [-.88,-.18,.46,1.85,.56] : [-.89,-.37,.69,.95,.65];
+    cabin(screen,front,back,hatch,width,roof,santana ? 1.09 : ebro ? 1.14 : 1.12,ebro ? trim : paint);
     for (const z of [-axle,axle]) {
-      fairing(z,.57,electric ? .63 : .57,.77,wide ? .44 : .36,electric ? carbon : paint);
+      fairing(z,.57,aston ? .63 : .59,.77,ford ? .44 : .36,santana || ebro ? trim : paint);
       if (level >= 0) {
         tube([.32,.55,z-.33],[half,.46,z],.038,steel);
         tube([.49,1.04,z],[half,.49,z],.054,accent);
       }
     }
     bar(0,.56,.49,.73,2.22,2.295,black,steel);
-    if (wide) {
+    if (santana) {
+      // Square utility cab, paired round lamps and an exposed spare rack.
+      bar(0,.81,.66,.96,-2.31,-2.28,black,accent);
+      ring(.62,.81,.119,0xfff4cd,-2.316);
+      bar(.47,.82,.6,.86,2.04,2.28,carbon,accent);
+      led(.51,.78,.73,.73,red,2.3);
+      if (level >= 0) {
+        tube([.57,roof-.06,.56],[.71,.83,2.18],.046,trim);
+        bar(0,.48,roof,roof+.09,-.43,-.29,black,steel);
+        for (let i=0;i<5;i++) led(.012+i*.094,.086+i*.094,roof+.012,roof+.012,0xffffdb,-.435);
+        // Twin spare tyres leaned forward against the rear cage.
+        const count = segments/2;
+        const tyre = (i,r,d) => {
+          const t = 2*Math.PI*i/count;
+          return [.38+r*Math.cos(t),1.15+r*.87*Math.sin(t)+d*.5,1.89-r*.5*Math.sin(t)+d*.87];
+        };
+        const section = i => [tyre(i,.36,-.16),tyre(i,.36,.14),tyre(i,.2,.14),tyre(i,.14,.145)];
+        for (let i=0;i<count;i++) {
+          strip(section(i),section(i+1),[i%2 ? black : carbon,black,steel]);
+          panel(carbon,tyre(i,.14,.145),tyre(i+1,.14,.145),tyre(0,0,.145));
+        }
+        for (const x of [.33,.69]) panel(accent,[x,.89,2.219],[x+.045,.89,2.219],
+          [x+.045,1.55,1.855],[x,1.55,1.855]);
+      }
+    } else if (ebro) {
+      // Enclosed long-roof SUV, wraparound hatch glass and split light bars.
+      bar(0,.7,.62,.86,-2.31,-2.28,trim,paint);
+      led(.04,.67,.76,.8,0xf3ffff,-2.318);
+      bar(.61,.83,.85,1.26,.83,2.27,trim,paint);
+      bar(0,.77,1.17,1.39,2.01,2.295,glass,trim);
+      bar(0,.83,1.49,1.55,1.69,2.05,trim,accent);
+      led(0,.78,1.09,1.09,red,2.3);
+      led(.68,.78,.87,1.09,red,2.302);
+      if (level >= 0) {
+        tube([.8,1.09,.68],[.59,roof-.06,.95],.048,trim);
+        bar(.39,.46,roof-.05,roof+.035,-.41,1.25,trim,accent);
+        bar(0,.52,.48,.56,-2.32,-2.22,steel,accent);
+      }
+    } else if (ford) {
       // Blunt grille, hooked lights and diagonal braces over a vented short deck.
       bar(0,.82,.66,1.03,-2.31,-2.27,black,paint);
       led(.51,.8,.94,.94,0xfff6cb,-2.315);
@@ -568,18 +538,21 @@ export function car(T, color, index = 0, level = 1, style = {}) {
           bar(.04,.46,1.02,1.06,1.36+i*.22,1.46+i*.22,steel,carbon);
         }
       }
-    } else if (electric) {
-      // Dorsal fin, floating rear plane and swept side tunnels.
-      panel(shade,[.018,1.64,.22],[.018,1.51,1.89],[.018,1.21,1.96],[.018,1.34,.7]);
-      bar(0,style.wing ? 1.04 : .91,1.44,1.52,1.84,2.16,carbon,style.wing ? gold : accent);
-      bar(.46,.51,1.05,1.46,1.88,2.04,black);
-      panel(carbon,[.68,.49,-.91],[1,.75,.93],[.95,1.18,1.45],[.72,1.05,.54]);
-      panel(accent,[.68,.49,-.91],[1,.75,.93],[1,.84,.96],[.68,.56,-.91]);
-      led(0,.53,.85,.94,red,2.298);
-      led(.18,.65,.65,.69,cyan,-2.3);
+    } else if (aston) {
+      // Long bonnet, low fastback and a flared tail with a kicked-up lip.
+      bar(0,.62,.54,.76,-2.31,-2.28,black,accent);
+      led(.38,.69,.65,.71,0xfff6d9,-2.318);
+      bar(.51,.87,.81,1.13,1.79,2.29,shade,paint);
+      strip([[0,1.11,1.91],[.69,1.15,1.91],[.89,1.12,1.91]],
+        [[0,1.19,2.29],[.75,1.24,2.29],[.9,1.19,2.29]],[paint,accent]);
+      if (style.wing) {
+        bar(.46,.51,1.09,1.44,1.91,2.04,black);
+        bar(0,1.04,1.44,1.52,1.84,2.16,carbon,gold);
+      }
+      led(.04,.84,.91,1.04,red,2.3);
       if (level >= 0) {
-        bar(0,.35,roof-.04,roof+.12,-.42,.19,carbon,silver);
-        bar(0,.29,roof,roof+.075,-.43,-.419,black);
+        bar(0,.31,.99,1.1,-1.62,-1.15,carbon,paint);
+        bar(0,.25,1.025,1.08,-1.63,-1.619,black);
         for (const x of [.12,.27,.53]) bar(x,x+.025,.39,.54,1.87,2.29,carbon);
       }
     } else {
@@ -597,24 +570,43 @@ export function car(T, color, index = 0, level = 1, style = {}) {
         const tyre = (t,r,y) => [r*Math.sin(t),y,1.59+r*Math.cos(t)];
         const section = t => [tyre(t,.42,.97),tyre(t,.42,1.19),tyre(t,.24,1.19),tyre(t,.17,1.13),tyre(t,0,1.13)];
         for (let i=0;i<segments/2;i++) strip(section(i*2*Math.PI/segments),section((i+1)*2*Math.PI/segments),[black,carbon,steel,black]);
-        bar(.12,.17,1.19,1.22,1.06,2.17,gold);
+        bar(.12,.17,1.19,1.22,1.06,2.17,accent);
       }
     }
     if (level < 0) return;
+    // Follow the crowned roof between the windscreen and the rear glass.
+    const rail = (t,rear) => [width*.89*t*(rear ? .96 : 1),
+      roof+.006-.038*t*t-(rear ? .02 : 0),rear ? back : front];
+    const band = (x,u,v,w,col) => panel(col,rail(x,false),rail(u,false),rail(w,true),rail(v,true));
+    if (aston) band(.45,.54,.75,.84,accent);
+    else if (ebro) band(.82,.98,.39,.55,accent);
+    else if (ford) {
+      band(.45,.72,.45,.72,trim);
+      band(.75,.86,.75,.86,accent);
+    } else if (santana) band(.61,.96,.61,.96,accent);
+    else {
+      band(.43,.98,.78,.98,trim);
+      band(.43,.65,.43,.75,accent);
+    }
     bar(door-.15,door,.49,1.12,-.82,.82,shade,light);
     bar(door-.07,door+.045,.4,.5,-.88,.88,carbon,accent);
-    if (style.decal) for (const z of [.12,.32]) {
-      panel(z === .12 ? gold : ink,[door+.01,.55,z],[door+.01,.55,z+.13],
-        [door+.01,1.08,z+.44],[door+.01,1.08,z+.31]);
-    }
-    // Dakar entry numbers, read left to right on either side.
-    const number = wide ? '225' : electric ? '204' : '310';
+    // Contrasting door cuts, clear of both number boards.
+    const cut = (z,w,sweep,col) => {
+      const x = door+.009;
+      panel(col,[x,.51,z],[x,.51,z+w],[x,1.11,z+w+sweep],[x,1.11,z+sweep]);
+    };
+    const sweep = ebro || aston ? -.27 : .26;
+    const start = sweep < 0 ? .37 : .1;
+    cut(start,.24,sweep,trim);
+    cut(start+.24,aston ? .05 : .14,sweep,accent);
+    if (style.decal) cut(start+.402,.045,sweep,gold);
+    const number = style.number ?? Drive.cars[index].raid.number;
     panel(0xffffff,[door+.005,.65,-.61],[door+.005,.65,.07],[door+.005,1.04,.07],[door+.005,1.04,-.61]);
     for (const side of [-1,1]) lettering(number,.052,(x,y) => [side*(door+.01),.845+y,-.27-side*x]);
     if (level > 0) {
       bar(door-.11,door+.15,1.17,1.26,-.67,-.55,carbon,light);
       bar(door+.01,door+.14,1.18,1.25,-.548,-.542,silver);
-      tube([door-.03,1.1,.15],[electric ? .51 : .64,roof-.045,.15],.032,carbon);
+      tube([door-.03,1.1,.15],[aston ? .55 : .64,roof-.045,.15],.032,carbon);
     }
   }
 
@@ -653,8 +645,7 @@ export function car(T, color, index = 0, level = 1, style = {}) {
   }
 
   if (kart) juniorKart();
-  else if (rally) rallyRaid();
-  else if (raid) desert(index === 13);
+  else if (raid) rallyRaid();
   else if (formula) singleSeater(index === 15);
   else if (level === -1) {
     // Distant silhouettes: no small trim, cabin rails, spokes or individual lenses.

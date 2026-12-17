@@ -1,5 +1,5 @@
 importScripts('../reading-words.js');
-const version='368d5924e62bc047';
+const version='bc968850bc52ad02';
 const name='apex-3d-'+version;
 const paths=['./','index.html','race.css','covers/raid.webp','covers/formula.webp','covers/dunes.webp','covers/kart.webp','covers/street.webp','main.js','hub.js','progress.js','events.js','updates.js','controls.js','selection.js','quality.js','edges.js','ride.js','dunes.js','wake.js','world.js','physics.js','car.js','three.module.js','THREE-LICENSE.txt','manifest.webmanifest',
   '../learning-gate.js','../learning-profile.js','../reading-words.js','../READING_ASSETS.md','../READING_WORDS.md','../icon-192.png','../icon-512.png',

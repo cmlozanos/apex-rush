@@ -67,7 +67,7 @@ export function controls(running,pause){
     if(!running()||e.repeat)return;
     const key=keys[e.code];
     if(key){e.preventDefault();press(e.code,key);}
-    if(e.code==='Escape')pause();
+    if(e.code==='Escape'){e.preventDefault();pause();}
   });
   window.addEventListener('keyup',e=>release(e.code));
   function sample(){

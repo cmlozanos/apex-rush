@@ -122,15 +122,28 @@
     car('Volcán', 0xff8124, 65, 84, 72, 90, 74, 82, 100),
     car('Fantasma', 0xd5e9ff, 79, 96, 84, 61, 88, 61, 63),
     car('Cometa', 0xff3070, 95, 78, 97, 46, 60, 45, 50),
-    car('Duna Norte', 0xf6b533, 68, 72, 89, 58, 65, 98, 86),
-    car('Zarpa', 0xfe5428, 80, 84, 69, 92, 76, 72, 99),
+    car('400 T1+', 0xd52130, 86, 90, 95, 58, 65, 98, 86),
+    car('S800 XRR', 0x2388bf, 87, 84, 89, 82, 76, 92, 94),
     car('Vórtice', 0x2456ff, 100, 94, 91, 42, 82, 49, 40),
     car('Cénit', 0x12ddb0, 94, 96, 100, 38, 85, 53, 43),
     car('Raptor T1+', 0x15398b, 91, 87, 92, 65, 70, 98, 92),
-    car('RS Q e-tron E2', 0xbfc3c8, 88, 99, 91, 67, 72, 89, 88),
-    car('Hilux', 0xf5f5f5, 84, 82, 96, 61, 68, 100, 86),
+    car('AMR Dreadnought', 0x006b54, 88, 99, 91, 67, 72, 89, 88),
+    car('Hilux GR', 0xf5f5f5, 84, 82, 96, 61, 68, 100, 86),
     car('Kart Chispa', 0xffbd22, 62, 96, 93, 84, 65, 48, 41)
   ];
+
+  // Stable garage IDs keep each slot's upgrades, custom paint and saved cup.
+  const raidModels = [12, 13, 16, 17, 18];
+  function crew(number, make, driver, navigator) {
+    return { number, make, driver, navigator };
+  }
+  cars[12].raid = crew('211', 'Santana', 'Cristina Gutiérrez', 'Marc Solà');
+  cars[13].raid = crew('212', 'Ebro', 'Laia Sanz', 'Maurizio Gerini');
+  cars[16].raid = crew('225', 'Ford', 'Carlos Sainz', 'Daniel Oliveras');
+  cars[17].raid = crew('214', 'Aston Martin', 'Fernando Alonso', 'Marc Coma');
+  cars[18].raid = crew('202', 'Toyota', 'Henk Lategan', 'Brett Cummings');
+  // The sixth starter shares the Hilux chassis, not the player's identity.
+  const miura = crew('204', 'Toyota', 'Akira Miura', 'Armand Monleón');
 
   const axles = [1.42,1.42,1.42,1.42,1.66,1.42,1.42,1.42,1.56,1.59,1.42,1.63,1.49,1.55,1.79,1.75,1.50,1.54,1.45,1.05];
   cars.forEach((stats, i) => {
@@ -165,7 +178,7 @@
     for (const part of parts) setup[part] = level(tuning[part] ?? 0, 3);
     straight = drag;
     series = options.series ?? trackSeries;
-    const pool = series === 'raid' ? [12,13,16,17,18] : series === 'formula' ? [14,15] : series === 'kart' ? [19] : null;
+    const pool = series === 'raid' ? raidModels : series === 'formula' ? [14,15] : series === 'kart' ? [19] : null;
     const arcade = !pool && series !== 'dunes';
     return {
       difficulty, assistance, tuning: setup, free, drag, series, arcade,
@@ -177,9 +190,11 @@
       boostTicks: 0, brakeAge: 1, spinTime: 0, flight: 0, barrel: false,
       rivals: paces.slice(0, count).map((_, i) => {
         const profile = (i + model) % profiles.length;
+        const extra = series === 'raid' && i === raidModels.length-1;
+        const id = extra ? 18 : pool ? pool[(pool.indexOf(model)+i+1)%pool.length] : (model+i+1)%12;
+        const raid = series === 'raid' ? (extra ? miura : cars[id].raid) : null;
         return {
-          model: pool ? pool[(pool.indexOf(model)+i+1)%pool.length] : (model+i+1)%12,
-          profile, name: profiles[profile].name,
+          model: id, raid, profile, name: raid ? raid.driver : profiles[profile].name,
           d: 9 * (i + 1), x: i % 2 ? 3 : -3, v: 0, branch: 0, out: false,
           air: 0, vertical: 0, flight: 0, barrel: false, roll: 0, boost: 0, nitro: arcade ? 1 : 0,
           draftRate: 0, passing: 0, mistake: false, nextBoost: profiles[profile].boostAt
@@ -277,7 +292,7 @@
   const road = { grip: 1, rough: 0, speed: 0, pace: 1, pull: 0, rearSlip: 0 };
   function handling(car) {
     if (!openCourse()) return road;
-    const m = car.model, type = m === 14 || m === 15 ? 0 : m === 13 ? 3 : m === 12 || (m>=16 && m<=18) ? 2 : 1;
+    const m = car.model, type = m === 14 || m === 15 ? 0 : cars[m].raid ? 2 : 1;
     const yaw = car.yaw || 0, sin = Math.sin(yaw), cos = Math.cos(yaw);
     const {axle, half} = cars[m];
     function tyre(z, x) {
@@ -702,7 +717,7 @@
     }
   }
 
-  const Drive = { cars, gapTo, aheadOf, handling, rockX, limit, setTrack, surface, course: () => layout, create, step, offset, curve, height, ramp };
+  const Drive = { cars, raidModels, gapTo, aheadOf, handling, rockX, limit, setTrack, surface, course: () => layout, create, step, offset, curve, height, ramp };
   if (typeof window !== 'undefined') window.Drive = Drive;
   if (typeof module !== 'undefined' && module.exports) module.exports = Drive;
 })();

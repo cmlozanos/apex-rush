@@ -218,7 +218,7 @@ function win(assisted, model) {
 }
 
 const names = ['Brisa GT', 'Fuego RS', 'Rayo X', 'Tornado', 'Avispa', 'Pantera',
-  'Tiburón', 'Dragón', 'Titán', 'Volcán', 'Fantasma', 'Cometa', 'Duna Norte', 'Zarpa', 'Vórtice', 'Cénit', 'Raptor T1+', 'RS Q e-tron E2', 'Hilux', 'Kart Chispa'];
+  'Tiburón', 'Dragón', 'Titán', 'Volcán', 'Fantasma', 'Cometa', '400 T1+', 'S800 XRR', 'Vórtice', 'Cénit', 'Raptor T1+', 'AMR Dreadnought', 'Hilux GR', 'Kart Chispa'];
 assert.deepEqual(Drive.cars.map(c => c.name), names);
 assert.equal(Drive.create(true).model, 0);
 for (const car of Drive.cars) {
@@ -728,6 +728,12 @@ for (const index of [2, 10, 18, 1, 9, 17]) {
   for (const model of models) for (const help of [true, false]) {
     const s = Drive.create(help, model, { series, difficulty: 5 });
     assert.ok(s.rivals.every(r => models.includes(r.model)));
+    if (raid) {
+      const crews = [Drive.cars[model].raid, ...s.rivals.map(r => r.raid)];
+      assert.deepEqual(crews.map(c=>c.number).sort(), ['202','204','211','212','214','225']);
+      assert.equal(new Set(crews.map(c=>c.driver)).size, 6);
+      assert.ok(s.rivals.every(r=>r.name===r.raid.driver));
+    }
     for (let frame = 0; !s.finished && frame < 9000; frame++) {
       ticks(s, 1, { gas: true, steer: Math.max(-1, Math.min(1, -s.x * 0.4 - s.yaw)) });
       if (!raid) assert.ok(!s.air && !s.rivals.some(r => r.air));

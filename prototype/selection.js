@@ -13,7 +13,7 @@ const variants=[
   ['Acantilados','Distrito industrial','Gran cañón','Glaciar','Caldera','Cascadas','Tormenta','Anillos']
 ];
 for(const names of variants)names.forEach((name,i)=>tracks.push([name,tracks[i][0],tracks[i][2],tracks[i][3]]));
-const classes=['Gran turismo','Superdeportivo','Hiperdeportivo','Competición','Compacto','Muscle car','Prototipo','Derrapes','Todoterreno','Buggy','Eléctrico','Monoplaza','Rally raid 4×4','Buggy de raid','Fórmula · velocidad','Fórmula · agarre','Ford · Sainz 2025','Audi · Sainz 2024','Toyota · Alonso 2020','Kart de competición'];
+const classes=['Gran turismo','Superdeportivo','Hiperdeportivo','Competición','Compacto','Muscle car','Prototipo','Derrapes','Todoterreno','Buggy','Eléctrico','Monoplaza',null,null,'Fórmula · velocidad','Fórmula · agarre',null,null,null,'Kart de competición'];
 const paints=[['Turquesa',0x00eaca],['Naranja',0xff5837],['Oro',0xffc224],['Violeta',0xa77aff],['Azul',0x429fff],['Rosa',0xff5192]];
 const labels={speed:'Velocidad',accel:'Aceleración',grip:'Agarre',drift:'Derrape',nitro:'Nitro',strength:'Resistencia',jump:'Salto'};
 const $=id=>document.getElementById(id);
@@ -38,7 +38,9 @@ export function display(selection,mode){
   if($('picker').hidden)return;
   $('counter').textContent=garage?`GARAJE  /  ${model+1} DE ${Drive.cars.length}`:`CIRCUITOS  /  ${track+1} DE ${tracks.length}`;
   $('name').textContent=garage?spec.name:tracks[track][0];
-  $('category').textContent=garage?classes[model]:tracks[track][1]+' · '+(Drive.course().length/1000).toLocaleString('es-ES')+' km';
+  const raid=spec.raid;
+  const category=raid?`2027 · ${raid.make} #${raid.number} · ${raid.driver}`:classes[model];
+  $('category').textContent=garage?category:tracks[track][1]+' · '+(Drive.course().length/1000).toLocaleString('es-ES')+' km';
   if(!garage)return;
   $('meters').replaceChildren();
   for(const [field,text] of Object.entries(labels)){

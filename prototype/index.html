@@ -1,12 +1,18 @@
 <!doctype html>
-<html lang="es" data-bundle="368d5924e62bc047"><head>
+<html lang="es" data-bundle="bc968850bc52ad02"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#11152c"><title>Apex Rush 3D · Costa Esmeralda</title>
 <link rel="stylesheet" href="../family-v2/family.css"><link rel="stylesheet" href="race.css">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="../icon-192.png">
 </head><body>
 <canvas id="view" tabindex="-1" aria-label="Costa Esmeralda en 3D"></canvas>
-<header><button id="pause" hidden aria-label="Pausar">Ⅱ</button><div data-family-slot></div></header>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <symbol id="backIcon" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+  <symbol id="pauseIcon" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
+  <symbol id="playIcon" viewBox="0 0 24 24"><path d="M6 4v16l13-8z" fill="currentColor"/></symbol>
+  <symbol id="homeIcon" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v11h5v-7h4v7h5V10"/></symbol>
+</svg>
+<header><button id="pause" hidden aria-label="Pausar" title="Pausar" aria-keyshortcuts="Escape"><svg class="actionIcon" aria-hidden="true"><use href="#pauseIcon"/></svg></button><div data-family-slot></div></header>
 <label data-family-setting id="graphics">Calidad gráfica
   <select id="quality"><option value="auto">Adaptativa</option><option value="0">Ligero</option><option value="1">Equilibrado</option><option value="2">Alto</option><option value="3">Ultra</option></select>
 </label>
@@ -35,14 +41,17 @@
         <button id="school">Escuela</button><button id="workshop">Taller</button><button id="trophies">Trofeos</button>
       </nav>
     </div>
-    <button id="resume" hidden>Continuar ▸</button>
+    <div id="pauseActions" hidden>
+      <button id="resume"><svg class="actionIcon" aria-hidden="true"><use href="#playIcon"/></svg>Continuar</button>
+      <button id="exitRace"><svg class="actionIcon" aria-hidden="true"><use href="#backIcon"/></svg>Salir de la prueba</button>
+    </div>
   </section>
   <section id="activities" hidden>
-    <div id="panelHead"><button id="return" aria-label="Volver">‹</button><h2 id="panelTitle"></h2></div>
+    <div id="panelHead"><button id="return" aria-label="Volver" title="Volver"><svg class="actionIcon" aria-hidden="true"><use href="#backIcon"/></svg></button><h2 id="panelTitle"></h2></div>
     <p id="wallet"></p><p id="intro"></p><div id="choices"></div>
   </section>
   <section id="picker" hidden>
-    <small id="counter"></small>
+    <div id="pickerHead"><button id="pickerBack" aria-label="Volver" title="Volver"><svg class="actionIcon" aria-hidden="true"><use href="#backIcon"/></svg></button><small id="counter"></small></div>
     <div id="carousel"><button id="prev" aria-label="Anterior">‹</button><h2 id="name" aria-live="polite"></h2><button id="next" aria-label="Siguiente">›</button></div>
     <p id="category"></p>
     <div id="meters"></div><div id="paints" role="group" aria-label="Pintura"></div>

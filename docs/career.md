@@ -5,10 +5,28 @@ En el [menú](menu-3d.png), pulsa **Dakar** o **Fórmula 1**, elige coche y puls
 ## Disciplinas
 
 - **Fórmula 1** → monoplaza → Automático o Manual. [Salida y meta](formula-laps.png) coinciden físicamente. Cada uno de los tres grandes premios tiene **dos vueltas**, no dos etapas. Cada vuelta tiene tres sectores. En meta puedes comparar ambas y ver la mejor. Los récords de una pasada se conservan por separado.
-- **Dakar** → [cinco vehículos](raid-grid.png). Además de Duna Norte y Zarpa, hay interpretaciones originales inspiradas en el Ford Raptor T1+ y el Audi RS Q e-tron de Sainz y el Toyota Hilux de Alonso. Sin licencias oficiales ni pilotos representados. El camino compacto es más rápido que la tierra, grava, arena, arena profunda, dunas y roca exteriores. No hay rampas artificiales. Balizas guiadas y copa por puntos, no clasificación oficial por tiempos.
+- **Dakar** → [cinco vehículos](raid-grid.png). Dakar y Dunas usan la misma selección de 2027. Sin licencias oficiales ni pilotos representados. El camino compacto es más rápido que la tierra, grava, arena, arena profunda, dunas y roca exteriores. No hay rampas artificiales. Balizas guiadas y copa por puntos, no clasificación oficial por tiempos.
 - **[Dunas](dunes.png)** → elige uno de los cinco. Conduce en cualquier dirección, sin rivales, vuelta, premios ni meta. Automático mantiene el gas y tú usas el volante. En Manual, frena hasta detenerte y mantén el freno para retroceder. Recolocar endereza el vehículo en el sitio. Los vuelcos también se recuperan solos. Los sectores del paisaje se reutilizan a medida que avanzas.
 - **[Karting](kart.png)** → dos vueltas en kart, cinco rivales, dirección corta y barreras bajas. El objetivo es ganar. Las tres variantes miden 900, 1020 y 1140 m, según el grupo del circuito seleccionado. En Karting y Fórmula hay rebufo pero no se convierte en nitro.
 - **[Urbano · Nitro](street.png)** → consigue podio en la variante urbana. Sin rampas; el recorrido de cada ramal depende de la curva y de tu línea. La reserva puede superar el 100 % en rebufo. Acrobacias conserva las rampas y los giros. En Carrera rápida las reglas son arcade aunque elijas un coche de competición.
+
+## Dakar 2027 y navegación
+
+Las referencias de la [lista de inscritos](https://www.dakar.com/en/competitors) identifican las tripulaciones, no homologan diseños ni estadísticas. Coches originales, prestaciones arcade. Las cinco plazas del garaje conservan sus identificadores para mantener mejoras, pintura y partidas. Los récords antiguos conservan el texto histórico.
+
+| Dorsal | Piloto y copiloto | Modelo |
+|---|---|---|
+| [214](https://www.dakar.com/en/competitor/214) | Fernando Alonso y Marc Coma | [Aston Martin AMR Dreadnought](raid-grid.png) |
+| [225](https://www.dakar.com/en/competitor/225) | Carlos Sainz y Daniel Oliveras | [Ford Raptor T1+](raid-ford.png) |
+| [211](https://www.dakar.com/en/competitor/211) | Cristina Gutiérrez y Marc Solà | Santana 400 T1+ |
+| [212](https://www.dakar.com/en/competitor/212) | Laia Sanz y Maurizio Gerini | Ebro S800 XRR |
+| [202](https://www.dakar.com/en/competitor/202) | Henk Lategan y Brett Cummings | Toyota Hilux GR |
+
+El sexto participante de la copa es [Akira Miura y Armand Monleón, Hilux GR 204](https://www.dakar.com/en/competitor/204), solo rival. Cada dorsal aparece una vez en la parrilla.
+
+**[Pausa](pause-raid.png)** o Escape detiene la conducción. Continuar o Escape reanuda. Salir de la prueba descarta el tramo en curso sin puntuar; vuelve al selector, la copa, las fases, las licencias, las pruebas o el inicio según el caso. No se recupera la carrera a medias. Abandonar la copa es otra acción con confirmación. La casa abre Inicio. La flecha vuelve; en Garaje y Circuitos deshace la selección no confirmada. Elegir la acepta.
+
+`make layout` incluye los recorridos táctiles de `tests/navigation.cjs`, con almacenamiento aislado y sin red tras cargar. Para controles y cambios de orientación, `make tablets`; para etapas guardadas y cancelación de abandono, `node tests/cups.cjs`. El servidor local debe estar en marcha. La comprobación de `tests/offroad.cjs` ahora exige el coeficiente 4×4 también al Ebro: la plaza 13 ya no corresponde al buggy anterior.
 
 ## Interfaz de tablet · 368d5924e62bc047
 
@@ -25,7 +43,7 @@ En F1 se muestran vuelta, sector y tiempo; Karting simplifica el seguimiento a v
 
 ## Tres pruebas por copa
 
-- [Dakar · Rally raid](raid.png): Duna Norte es un 4×4 más estable sobre roca y dunas. Zarpa es un buggy más rápido en terreno favorable. La flecha anticipa el giro; la distancia indica cuánto falta para la próxima baliza. Se cuentan al avanzar por la ruta, sin exigir precisión lateral. Arena, dunas, roca y grava alternan cada 300 m.
+- [Dakar · Rally raid](raid.png): Elige uno de los cinco 4×4 de 2027. La flecha anticipa el giro; la distancia indica cuánto falta para la próxima baliza. Se cuentan al avanzar por la ruta, sin exigir precisión lateral. Arena, dunas, roca y grava alternan cada 300 m.
 - [Fórmula 1](formula.png): Vórtice prioriza la recta; Cénit gana agarre en curvas rápidas. Mantén las ruedas en asfalto: los pianos vibran y reducen la adherencia. No hay rampas. Compara los tres parciales en meta.
 - Campeonato: serie general que parte de la pista seleccionada. Las tres copas tienen clasificaciones independientes. Cada manga otorga 10, 7, 5, 3, 2 o 1 punto por puesto. **Continuar copa** recupera la siguiente salida, no una carrera a medias. Abandonar exige confirmación.
 

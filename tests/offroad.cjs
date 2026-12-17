@@ -23,7 +23,7 @@ const pace = (series,model,x,d=100,yaw=0) => {
 };
 assert.deepEqual([0,5.8,7.55,9.4,12].map(x=>pace('formula',14,x).pace),[1,.95,.9,.55,.3]);
 assert.deepEqual([14,0,12,13].map(m=>pace('raid',m,12,100).pace),[.2,.4,.89,.89]);
-assert.deepEqual([14,0,12,13].map(m=>pace('formula',m,12).pace),[.3,.55,.95,.98]);
+assert.deepEqual([14,0,12,13].map(m=>pace('formula',m,12).pace),[.3,.55,.95,.95]);
 const one = pace('formula',14,7.5,100,.25), two = pace('formula',14,8.5);
 assert.ok(one.pace < .9 && one.pace > two.pace && one.pull > 0);
 assert.ok(pace('formula',14,-7.5,100,-.25).pull < 0);

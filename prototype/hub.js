@@ -24,7 +24,11 @@ export function hub(selection,preview,launch,home){
     panel.classList.remove('brief');
     preview(active);panel.hidden=false;panel.classList.toggle('compact',compact);
     $('panelTitle').textContent=title;$('intro').textContent=subtitle;
-    list.replaceChildren();$('return').onclick=back;panel.scrollTop=0;wallet();
+    list.replaceChildren();panel.scrollTop=0;wallet();
+    const button=$('return');
+    button.onclick=back;
+    button.title=back===home?'Volver al inicio':'Volver';
+    button.setAttribute('aria-label',button.title);
   }
   function add(text,detail,action,id='',primary=false){
     const b=document.createElement('button');b.textContent=text;
@@ -49,6 +53,15 @@ export function hub(selection,preview,launch,home){
     page('Escuela','Practica una habilidad por licencia. Repite para mejorar tu medalla.');
     licenses.forEach((name,i)=>add(`${i+1} · ${name}`,medals[data.medals[i+1]||0],()=>brief(school(i+1)),'lesson'+(i+1)));
   }
+  function leave(event){
+    active=null;
+    if(event.kind==='quick')home();
+    else if(event.level)career(event.season);
+    else if(event.lesson)lessons();
+    else if(event.round!==undefined)series(event.series);
+    else if(event.kind==='dunes')openEvent('dunes');
+    else modes();
+  }
   function openEvent(kind,back=home){
     if(['cup','raid','formula'].includes(kind))series(kind,back);
     else if(kind==='dunes')pickVehicle({kind,series:kind,track:2},back);
@@ -66,28 +79,25 @@ export function hub(selection,preview,launch,home){
   function series(kind,back=home){
     const cup=data.cups[kind];
     if(cup){
-      page(events[cup.series],`Prueba ${cup.round+1} de 3 · ${Drive.cars[cup.model].name} · ${cup.scores[0]} puntos`);
+      page(events[cup.series],`Prueba ${cup.round+1} de 3 · ${Drive.cars[cup.model].name} · ${cup.scores[0]} puntos`,back);
       add('Continuar copa',events[cup.series],()=>{
-        choose(cup.model);brief(heat(cup.series,cup.track,cup.round));
+        choose(cup.model);brief(heat(cup.series,cup.track,cup.round),()=>series(kind,back));
       },'continueCup',true);
-      add('Otra copa','Abandonar la actual',()=>{
-        page('¿Abandonar la copa?','Perderás la clasificación en curso, no tus premios.',()=>series(kind));
-        add('Abandonar','',()=>{store.saveCup(null,kind);series(kind);});add('Cancelar','',()=>series(kind));
+      add('Abandonar la copa','Empezar otra copa',()=>{
+        page('¿Abandonar la copa?','Perderás la clasificación en curso, no tus premios.',()=>series(kind,back));
+        add('Abandonar','',()=>{store.saveCup(null,kind);series(kind,back);});add('Cancelar','',()=>series(kind,back));
       });return;
     }
     const event=heat(kind,selection.track,0);active=event;
-    if(kind==='cup'){brief(event);return;}
+    if(kind==='cup'){brief(event,back);return;}
     pickVehicle(event,back);
   }
   function pickVehicle(event,back){
     active=event;
-    const kind=event.kind,models=kind==='formula'?[14,15]:[12,13,16,17,18];
-    const short=['4×4','Buggy','Vórtice','Cénit','Ford','Audi','Toyota'];
-    const detail=['4×4 · Tracción','Buggy · Propulsión','Velocidad punta','Carga en curva',
-      'Ford · Carlos Sainz 2025','Audi · Carlos Sainz 2024','Toyota · Fernando Alonso 2020'];
+    const kind=event.kind,models=kind==='formula'?[14,15]:Drive.raidModels;
     choose(models.includes(selection.model)?selection.model:models[0]);
     selection.track=event.track;
-    page(kind==='raid'?'Dakar':events[kind],'',back,false,true);
+    page(kind==='formula'?events[kind]:`${kind==='raid'?'Dakar':'Dunas'} 2027`,'',back,false,true);
     const spec=document.createElement('div');spec.id='spec';spec.setAttribute('aria-live','polite');
     const grid=document.createElement('div');grid.id='vehicles';
     list.append(spec,grid);
@@ -95,8 +105,14 @@ export function hub(selection,preview,launch,home){
       const car=Drive.cars[selection.model];
       spec.replaceChildren();
       const title=document.createElement('h3');title.textContent=car.name;
-      const subtitle=document.createElement('small');subtitle.textContent=detail[selection.model-12];
+      const subtitle=document.createElement('small');
+      subtitle.textContent=car.raid?`#${car.raid.number} · ${car.raid.make}`:selection.model===14?'Velocidad punta':'Carga en curva';
       spec.append(title,subtitle);
+      if(car.raid){
+        const crew=document.createElement('small');
+        crew.textContent=`${car.raid.driver} · ${car.raid.navigator}`;
+        spec.append(crew);
+      }
       for(const [key,name] of [['speed','Velocidad'],['grip','Agarre'],['accel','Aceleración']]){
         const label=document.createElement('label'),bar=document.createElement('progress');
         bar.max=100;bar.value=car[key];label.append(name,bar);spec.append(label);
@@ -104,8 +120,10 @@ export function hub(selection,preview,launch,home){
       for(const button of grid.children)button.setAttribute('aria-pressed',String(button.id==='vehicle'+selection.model));
     }
     for(const i of models){
-      const b=add(short[i-12],'',()=>{choose(i);preview(event);panel.hidden=false;update();},'vehicle'+i);
-      b.setAttribute('aria-label',Drive.cars[i].name+' · '+detail[i-12]);
+      const {name,raid}=Drive.cars[i];
+      const text=raid?raid.driver.split(' ').pop():name;
+      const b=add(text,'',()=>{choose(i);preview(event);panel.hidden=false;update();},'vehicle'+i);
+      if(raid)b.setAttribute('aria-label',`${raid.driver} · ${raid.make} ${name} · ${raid.number}`);
       grid.append(b);
     }
     update();startButtons(event);
@@ -206,5 +224,5 @@ export function hub(selection,preview,launch,home){
   for(const button of $('disciplines').children)button.onclick=()=>openEvent(button.id);
   $('workshop').onclick=workshop;$('trophies').onclick=trophies;
   wallet();
-  return {store,results,ghost,best:(e,s)=>data.records[record(e,s)],clear(){active=null;panel.hidden=true;wallet();}};
+  return {store,results,ghost,leave,best:(e,s)=>data.records[record(e,s)],clear(){active=null;panel.hidden=true;wallet();}};
 }
