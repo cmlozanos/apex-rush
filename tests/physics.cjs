@@ -169,7 +169,8 @@ function impulse(charge, delay, mode) {
   assert.equal(s.syncWindow, mode === 2);
   ticks(s, 1, nitro);
   assert.equal(s.boost, mode);
-  ticks(s, 80, nitro);
+  // Compare thrust at equal elapsed time, regardless of the second tap.
+  ticks(s, 130 - delay, nitro);
   assert.equal(s.boost, mode);
   const speed = s.v;
   ticks(s, 210, nitro);
@@ -306,10 +307,20 @@ for (let track = 0; track < 8; track++) {
     assert.ok(ids.every(id => Number.isInteger(id) && Drive.cars[id]));
     assert.equal(new Set(ids).size, 6);
     for (const assisted of [true, false]) times.push(win(assisted, model));
+    assert.ok(race(true, () => ({}), model).rank > 1);
+    for (const metre of [500, 1000, 1200, 1600]) {
+      let used = false;
+      const simple = race(true, s => {
+        if (used || s.d < metre) return {};
+        used = true;
+        return { nitro: true };
+      }, model);
+      assert.equal(simple.rank, 1, `Single boost at ${metre}: ${track}/${model}`);
+    }
     const initial = race(true, (s, i) => ({ nitro: i === 0 || s.syncWindow }), model);
     assert.ok(initial.rank > 1, `Initial perfect nitro won: track ${track}, model ${model}`);
   }
-  console.log(`Track ${track}: 24 wins, 12 initial-only losses, ${Math.min(...times).toFixed(2)}–${Math.max(...times).toFixed(2)} s`);
+  console.log(`Track ${track}: 24 skilled wins, 48 single-boost wins, 24 passive/initial-only losses, ${Math.min(...times).toFixed(2)}–${Math.max(...times).toFixed(2)} s`);
 }
 assert.equal(curves.size, 8);
 assert.equal(heights.size, 8);
@@ -399,3 +410,24 @@ for (const assisted of [true, false]) {
     }
   }
 }
+
+// No speed ceiling while boosting; engine drag and braking are independent.
+for (const assisted of [true, false]) {
+  const s = rolling(200, 0, assisted);
+  Object.assign(s, { v: 90, nitro: 0.1 });
+  ticks(s, 20, { gas: true, nitro: true });
+  assert.ok(s.v > 90);
+  const peak = s.v;
+  ticks(s, 60, { gas: true });
+  assert.equal(s.boost, 0);
+  assert.ok(s.v < peak && s.v > peak - 2);
+  const coast = s.v;
+  ticks(s, 30, { brake: true });
+  assert.ok(s.v < coast - 10);
+}
+const assistedDraft = drafting(true), manualDraft = drafting(false);
+for (const s of [assistedDraft, manualDraft]) {
+  s.v = s.rivals[0].v = 25;
+  ticks(s, 1, { gas: true });
+}
+assert.ok(assistedDraft.draftRate > manualDraft.draftRate);

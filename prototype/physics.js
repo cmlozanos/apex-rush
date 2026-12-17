@@ -45,7 +45,7 @@
   const finish = 2400;
   const paces = [42, 44, 46, 48, 54];
 
-  const extraSpeed = [0, 14, 22, 26, 32];
+  const thrust = [0, 1, 1.08, 1.16, 1.24];
   const drain = [0, 0.25, 0.25, 0.33, 0.4];
   const tau = 2 * Math.PI;
 
@@ -142,7 +142,7 @@
       const side = Math.sign(s.x);
       s.x = side * 5.5;
       if (Math.abs(s.yaw) > 0.12 && s.v > 25) {
-        s.crash = 0.75;
+        s.crash = s.assisted ? 0.45 : 0.75;
         s.v *= 0.45 + (stats.strength - 75) * 0.005;
         s.drift = false;
       }
@@ -170,7 +170,7 @@
     b.x = clamp(other + push + a.x - old, -5.5, 5.5);
     a.x = clamp(old - push + b.x - other, -5.5, 5.5);
     if (impact > 16 && rear === a && a.crash === 0) {
-      a.crash = 0.6;
+      a.crash = a.assisted ? 0.35 : 0.6;
       a.drift = false;
     }
     return true;
@@ -179,9 +179,9 @@
   function opponents(s, dt) {
     s.rivals.forEach((r, i) => {
       const stats = cars[r.model];
-      const lane = (i % 2 ? 3 : -3) + curve(r.d + 20) * 110;
+      const lane = (i % 2 ? 3 : -3) + curve(r.d + 20) * 95;
       r.x += (lane - r.x) * (0.5 + stats.grip / 50) * dt;
-      const pace = paces[i] + (stats.speed - 75) * 0.012 + routeSpeed(r) - 400 * Math.abs(curve(r.d));
+      const pace = paces[i] - (s.assisted ? 0.35 : 0) + (stats.speed - 75) * 0.012 + routeSpeed(r) - 400 * Math.abs(curve(r.d));
       r.v += clamp(pace - r.v, -12 * dt, (8.5 + stats.accel / 50) * dt);
       advance(r, r.v * dt);
     });
@@ -209,7 +209,7 @@
     if (gap < 5 || gap > 35 || s.branch !== r.branch || r.crash || r.air || r.flight) return 0;
     if (crossesRamp(s, r, 400, 1) || crossesRamp(s, r, 1550, -1)) return 0;
     // Scale with the slower car; ignore launch creep and reverse travel.
-    const speed = clamp((Math.min(s.v, r.v) - 1) / 39, 0, 1);
+    const speed = clamp((Math.min(s.v, r.v) - 1) / (s.assisted ? 33 : 39), 0, 1);
     const alignment = clamp((2 - Math.abs(s.x - r.x)) / 1.75, 0, 1);
     return (gap < 10 ? 0.18 : gap < 20 ? 0.12 : 0.06) * speed * alignment;
   }
@@ -290,9 +290,9 @@
       s.drift = !s.spinTime && !!input.brake && (!!turn || guided) && s.v > 17 && s.air === 0;
       if (s.drift) s.nitro = Math.min(1, s.nitro + stats.drift / 300 * dt);
       const cruise = 50 + (stats.speed - 75) * 0.035 - 400 * bend * (1 + (75 - stats.grip) / 150) + routeSpeed(s);
-      let target = cruise + extraSpeed[s.boost] * (1 + (stats.nitro - 75) / 100);
-      let acceleration = (s.boost ? 26 : 12) + (stats.accel - 75) * 0.1;
-      let braking = 24;
+      let target = cruise;
+      let acceleration = 12 + (stats.accel - 75) * 0.1;
+      let braking = input.brake ? 24 : 1.8;
       if (input.brake && !s.spinTime) {
         if (s.drift) target = s.assisted ? 34 : Math.min(34, s.v - 6 * dt);
         else if (s.assisted || s.v > 0 || s.d === 0) target = 0;
@@ -304,7 +304,14 @@
         target = 0;
         acceleration = braking = 4;
       }
-      s.v += clamp(target - s.v, -braking * dt, acceleration * dt);
+      // Boost adds thrust, not a target speed. Keep the momentum when it runs out.
+      if (s.boost) {
+        const power = thrust[s.boost] + (stats.nitro - 75) * 0.002;
+        acceleration = s.v < cruise ? 20 + (stats.accel - 75) * 0.05 : (s.assisted ? 6.8 : 6.3) * power;
+        s.v += acceleration * dt;
+      } else {
+        s.v += clamp(target - s.v, -braking * dt, acceleration * dt);
+      }
       steer(s, turn, dt);
     }
     advance(s, s.v * Math.cos(s.yaw) * dt);

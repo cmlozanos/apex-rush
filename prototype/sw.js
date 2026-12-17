@@ -1,5 +1,5 @@
 importScripts('../reading-words.js');
-const name='apex-3d-4';
+const name='apex-3d-5';
 const paths=['./','index.html','race.css','main.js','controls.js','selection.js','quality.js','edges.js','ride.js','wake.js','world.js','physics.js','car.js','three.module.js','THREE-LICENSE.txt','manifest.webmanifest',
   '../learning-gate.js','../learning-profile.js','../reading-words.js','../READING_ASSETS.md','../READING_WORDS.md','../icon-192.png','../icon-512.png',
   '../family-v2/family.js','../family-v2/family.css','../family-v2/playwrite-es.ttf','../family-v2/OFL.txt',

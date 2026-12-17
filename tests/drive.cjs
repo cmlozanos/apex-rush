@@ -47,6 +47,21 @@ const assert=require('node:assert/strict');
     await p.tap('#manual');await p.keyboard.down('ArrowUp');await p.waitForTimeout(2200);await p.keyboard.up('ArrowUp');
     await p.keyboard.press('ArrowDown');await p.waitForTimeout(110);await p.keyboard.press('ArrowDown');
     await p.waitForSelector('#cue:text("360")');await p.tap('#home');await p.waitForSelector('#auto');
+    // Tiburón starts behind Cometa. One ordinary swipe, no steering or tricks.
+    await p.tap('#garage');
+    for(let i=0;i<6;i++)await p.tap('#next');
+    assert.equal(await p.textContent('#name'),'Tiburón');
+    await p.tap('#select');await p.tap('#auto');
+    await p.waitForFunction(()=>parseFloat(document.querySelector('#route div').style.transform.split('(')[1])>=.5,null,{timeout:50000});
+    assert.match(await p.textContent('#rank'),/^2º/);
+    for(const [type,y] of [['touchStart',.65],['touchMove',.12],['touchEnd',0]]){
+      const touchPoints=y?[{x:startX,y:turbo.y+turbo.height*y}]:[];
+      await cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+    }
+    await p.waitForSelector('#rank:text("1º")',{timeout:20000});await shot('pass');
+    await p.waitForSelector('#summary:text("Meta")',{timeout:40000});
+    assert.match(await p.textContent('#summary'),/1º/);
+    console.log('Tiburón vs Cometa:',await p.textContent('#summary'));
     assert.deepEqual(errors,[]);console.log('PASS offline + nitro + adults + finish + manual + 360');
   }finally{await browser.close()}
 })();

@@ -28,6 +28,12 @@ Con `make run`, abre [Apex Rush 3D](http://127.0.0.1:4196/prototype/). No sustit
 
 `make check-3d` valida modelo y sintaxis. `make browser-3d` y `make tablets` con servidor activo, Playwright y Chromium como arriba. [Validación de la ampliación](docs/tablets.md) · [Primer prototipo, histórico](docs/3d.md).
 
+### Adelantar en automático
+
+Prueba a subir una sola vez la palanca cuando la barra de carrera esté a la mitad. No hace falta sincronizar un segundo toque ni acertar una rampa. En ambos modos el turbo añade aceleración mientras tenga energía, sin un tope de velocidad de impulso. Al agotarlo, la velocidad vuelve gradualmente al ritmo de crucero. Frenar sigue teniendo prioridad. En automático los rivales dejan algo más de margen, la recuperación es más rápida y el rebufo se aprovecha a menor velocidad. No se ajustan posiciones ni se concede la victoria por defecto.
+
+`make check-3d` contrasta los 12 coches en las ocho pistas: sin intervención y con un único turbo perfecto de salida no ganan; con un impulso normal en los metros 500, 1000, 1200 o 1600, sin otras acciones, ganan en los 384 casos simulados. Son recorridos deterministas sin errores de conducción, no una garantía de victoria para cualquier partida. `node tests/drive.cjs` añade una carrera offline con Tiburón frente a Cometa usando la palanca táctil a mitad de Costa Esmeralda.
+
 ### Rebufo y calidad 3D
 
 Sigue a un rival por el mismo ramal y alinea tu coche con él. El [rebufo](docs/rebufo.png) recarga hasta un 18 % de depósito por segundo a 5–menos de 10 m, 12 % a 10–menos de 20 m y 6 % a 20–35 m. Depende de la velocidad y la alineación. Solo cuenta el mejor rival. El turbo activo sigue consumiendo energía; la estela puede compensar parte del consumo. No recarga por debajo de 5 m, al chocar, en vuelo, en sentido contrario ni a través de rampas.
