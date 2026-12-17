@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101932"><title>Apex Rush · Costa Esmeralda</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="family-v2/family.css"><link rel="stylesheet" href="style.css">
+</head><body>
+<canvas id="coast" tabindex="-1" aria-label="Circuito Costa Esmeralda"></canvas>
+<header><button id="pause" aria-label="Pausar" hidden>Ⅱ</button><div data-family-slot></div></header>
+<section id="garage">
+  <h1 aria-label="Apex Rush"><i>APEX</i> RUSH</h1>
+  <p>Costa Esmeralda · 2,7 km</p>
+  <div id="cars" aria-label="Elige tu coche" role="group">
+    <button aria-pressed="true"><canvas width="480" height="254"></canvas>Brisa</button>
+    <button aria-pressed="false"><canvas width="480" height="254"></canvas>Fuego</button>
+    <button aria-pressed="false"><canvas width="480" height="254"></canvas>Rayo</button>
+  </div>
+  <button class="go" id="start">Correr ▸</button>
+</section>
+<section id="race" hidden>
+  <div id="hud"><span id="rank"></span><span id="speed"></span></div>
+  <div id="progress"><div></div></div><div id="hint"></div>
+  <div id="controls"><button data-key="left" aria-label="Izquierda">◀</button><button data-key="right" aria-label="Derecha">▶</button><button data-key="brake">Freno</button><button data-key="nitro">Nitro</button></div>
+</section>
+<section id="overlay" hidden><article><h2 id="title"></h2><p id="result"></p><button id="again" class="go"></button><button id="back">Garaje</button></article></section>
+<script src="learning-profile.js"></script><script src="reading-words.js"></script><script src="learning-gate.js"></script>
+<script defer src="family-v2/family.js" data-game="apex-rush"></script>
+<script src="src/race.js"></script><script src="src/cars.js"></script><script src="src/coast.js"></script><script defer src="src/main.js"></script>
+</body></html>
