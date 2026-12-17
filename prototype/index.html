@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#11152c"><title>Apex Rush 3D · Costa Esmeralda</title>
+<link rel="stylesheet" href="../family-v2/family.css"><link rel="stylesheet" href="race.css">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="../icon-192.png">
+</head><body>
+<canvas id="view" tabindex="-1" aria-label="Costa Esmeralda en 3D"></canvas>
+<header><button id="pause" hidden aria-label="Pausar">Ⅱ</button><div data-family-slot></div></header>
+<main id="menu">
+  <small>COSTA ESMERALDA　 /　 2,4 KM</small>
+  <h1>APEX <i>RUSH</i></h1>
+  <p id="summary">Elige cómo conducir</p>
+  <div><button id="auto">Con ayuda ▸</button> <button id="manual">Manual ▸</button><button id="resume" hidden>Continuar ▸</button></div>
+</main>
+<section id="race" hidden>
+  <div id="stats"><strong id="rank"></strong> <span id="speed"></span></div>
+  <div id="route"><div></div></div><div id="cue"></div>
+  <div id="pad"><button data-key="left" aria-label="Izquierda">◀</button><button data-key="right" aria-label="Derecha">▶</button><button data-key="brake">Freno</button><button data-key="nitro">Nitro</button></div>
+</section>
+<aside id="error" hidden>Este navegador no ha podido iniciar el circuito 3D. <a href="../">Abrir la carrera clásica</a></aside>
+<script src="../learning-profile.js"></script><script src="../reading-words.js"></script><script src="../learning-gate.js"></script>
+<script src="../family-v2/family.js" data-game="apex-rush"></script><script src="physics.js"></script>
+<script type="module" src="main.js"></script>
+</body></html>

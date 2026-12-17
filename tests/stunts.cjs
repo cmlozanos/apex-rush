@@ -1,0 +1,40 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME95_PATH||undefined});
+  try{
+    const url='http://127.0.0.1:4196/prototype/';
+    const context=await browser.newContext({viewport:{width:1024,height:600},hasTouch:true});
+    await context.addCookies([{name:'family-learning-profile',url,value:encodeURIComponent(JSON.stringify({version:2,level:'learner',reading:false,challenges:['addition'],expiresAt:Date.now()+600000}))}]);
+    const p=await context.newPage(),errors=[];
+    p.setDefaultTimeout(15000);
+    p.on('pageerror',e=>{console.error(e);errors.push(e.message)});
+    async function unlock(){
+      const [a,b]=(await p.locator('#gate-prompt').textContent()).match(/\d+/g).map(Number);
+      await p.tap(`[data-gate-key="${a+b}"]`);
+      await p.waitForSelector('#learning-gate',{state:'detached'});
+    }
+    await p.goto(url);await unlock();
+    console.log(browser.version(),'unlocked');
+    const shot=async name=>{if(process.env.SNAP)await p.screenshot({path:`${process.env.SNAP}/${name}.png`});};
+    await p.tap('#auto');
+    const cdp=await context.newCDPSession(p);
+    const points=[];
+    for(const key of ['right','brake']){
+      const b=await p.locator(`[data-key=${key}]`).boundingBox();
+      points.push({x:b.x+b.width/2,y:b.y+b.height/2,id:points.length+1});
+    }
+    await p.waitForFunction(()=>parseInt(document.querySelector('#speed').textContent)>90);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points});
+    await p.waitForFunction(()=>document.querySelector('#cue').textContent.includes('Derrape'));
+    await shot('drift');await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+    assert.equal(await p.locator('.down').count(),0);
+    const waitD=d=>p.waitForFunction(d=>parseFloat(document.querySelector('#route div').style.transform.split('(')[1])*2400>d,d,{timeout:36000});
+    for(const [d,key,word] of [[391,'ArrowRight','Salto'],[1539,'ArrowLeft','Tirabuzón']]){
+      await waitD(d);await p.keyboard.down(key);await waitD(d+18);await p.keyboard.up(key);
+      await p.waitForFunction(word=>document.querySelector('#cue').textContent.includes(word),word,{timeout:2500});
+      await p.waitForTimeout(620);await shot('jump'+d);console.log(word,'OK');
+    }
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close()}
+})();
