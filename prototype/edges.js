@@ -11,9 +11,9 @@ export function edges(T,renderer){
         vec2 dx=vec2(pixel.x,0.),dy=vec2(0.,pixel.y);
         float x=light(texture2D(image,v+dx).rgb)-light(texture2D(image,v-dx).rgb);
         float y=light(texture2D(image,v+dy).rgb)-light(texture2D(image,v-dy).rgb);
-        vec2 tangent=vec2(-y,x)*pixel*.8/max(.01,max(abs(x),abs(y)));
+        vec2 tangent=vec2(-y,x)*pixel*.9/max(.01,max(abs(x),abs(y)));
         vec3 filtered=.5*(texture2D(image,v+tangent).rgb+texture2D(image,v-tangent).rgb);
-        gl_FragColor=vec4(mix(c,filtered,.55*smoothstep(.06,.25,length(vec2(x,y)))),1.);
+        gl_FragColor=vec4(mix(c,filtered,.68*smoothstep(.05,.22,length(vec2(x,y)))),1.);
         #include <colorspace_fragment>
       }`});
   scene.add(new T.Mesh(new T.PlaneGeometry(2,2),material));

@@ -106,9 +106,11 @@ function race(assisted, controls, model = 0) {
   assert.equal(s.rank, 6);
   assert.equal(s.rivals.length, 5);
   for (let frame = 0; frame < 5400 && !s.finished; frame++) {
+    const previousCharge = s.nitro;
     Drive.step(s, controls(s, frame), dt);
     assert.equal(s.rank, 1 + s.rivals.filter(r => r.d > s.d).length);
-    assert.ok(s.nitro >= 0 && s.nitro <= 1 && s.air >= 0 && Math.abs(s.x) <= 6);
+    assert.ok(s.nitro >= 0 && s.nitro <= Math.max(1, previousCharge) + s.draftRate * dt && s.air >= 0 && Math.abs(s.x) <= 6);
+    assert.ok(s.boostTail >= 0 && s.boostTail <= 1);
     assert.ok(s.draft >= 0 && s.draft <= 1 && s.draftRate >= 0 && s.draftRate <= 0.18);
     assert.equal(s.draftRate > 0, !!s.rivals[s.draftTarget]);
     assert.ok(Number.isInteger(s.boost) && s.boost >= 0 && s.boost <= 4);
@@ -370,10 +372,10 @@ for (const assisted of [true, false]) {
   Object.assign(impact.rivals[1], { d: 203, x: 1.9, v: 46 });
   ticks(impact, 1, gas);
   assert.ok(impact.x < 0 && impact.draftRate === 0 && impact.nitro === 0);
-  const capped = drafting(assisted);
-  capped.nitro = 0.999;
-  ticks(capped, 1, gas);
-  assert.equal(capped.nitro, 1);
+  const overflow = drafting(assisted);
+  overflow.nitro = 0.999;
+  ticks(overflow, 1, gas);
+  assert.equal(overflow.nitro, 0.999 + 0.18 * dt);
   const s = drafting(assisted);
   Object.assign(s.rivals[1], { d: 215, x: 0, v: 48.4 });
   ticks(s, 1, gas);
@@ -431,3 +433,103 @@ for (const s of [assistedDraft, manualDraft]) {
   ticks(s, 1, { gas: true });
 }
 assert.ok(assistedDraft.draftRate > manualDraft.draftRate);
+
+for (const assisted of [true, false]) {
+  const gas = { gas: true };
+  for (const mode of [0, 1, 2, 3, 4]) {
+    const wake = drafting(assisted), clear = drafting(assisted, 80);
+    for (const s of [wake, clear]) {
+      Object.assign(s, { nitro: 3, boost: mode, v: 60 });
+      ticks(s, 1, gas);
+    }
+    assert.ok(wake.v > clear.v);
+    assert.equal(wake.nitro, 3 + 0.18 * dt);
+    wake.rivals[0].d += 100;
+    ticks(wake, 1, gas);
+    assert.equal(wake.draftRate, 0);
+    assert.ok(wake.nitro > 1);
+    assert.equal(wake.nitro < 3 + 0.18 * dt, mode !== 0);
+  }
+  const last = drafting(assisted);
+  Object.assign(last, { nitro: 0.001, boost: 2 });
+  ticks(last, 1, gas);
+  assert.equal(last.boost, 2);
+  assert.equal(last.nitro, 0.001 + 0.18 * dt);
+  assert.equal(last.boostTail, 1);
+  last.rivals[0].d += 100;
+  last.v = 74;
+  ticks(last, 1, gas);
+  assert.equal(last.boost, 0);
+  assert.equal(last.nitro, 0);
+  assert.ok(last.v >= 74 && last.boostTail > 0.95);
+  for (let i = 0; i < 120; i++) {
+    const speed = last.v, tail = last.boostTail;
+    ticks(last, 1, gas);
+    assert.ok(last.v <= speed && speed - last.v <= 1.81 * dt);
+    assert.ok(last.boostTail <= tail && last.boostTail >= 0);
+    if (i === 1) assert.ok(speed - last.v < 0.01);
+  }
+  assert.ok(last.boostTail < 0.01 && last.v > 70 && last.v < 74);
+}
+for (const charge of [0.999, 1.6]) {
+  const expected = Math.max(1, charge);
+  const drift = rolling(400);
+  drift.nitro = charge;
+  ticks(drift, 1, brake);
+  assert.ok(drift.drift && drift.nitro === expected);
+  const stunt = rolling(200);
+  Object.assign(stunt, { nitro: charge, spinTime: dt });
+  ticks(stunt, 1);
+  assert.equal(stunt.nitro, expected);
+  const landing = rolling(465);
+  Object.assign(landing, { nitro: charge, flight: 1, air: 0.01, vertical: -5 });
+  ticks(landing, 1);
+  assert.equal(landing.nitro, expected);
+}
+
+// Hold a real wake across multiple ticks, then spend the overflow below 100%.
+for (const assisted of [true, false]) {
+  const s = drafting(assisted, 18);
+  s.nitro = 1;
+  for (let i = 0; i < 24; i++) {
+    const previous = s.nitro;
+    ticks(s, 1, { gas: true, nitro: i === 0 || i === 6 });
+    assert.equal(s.boost, i < 6 ? 1 : 4);
+    assert.ok(s.nitro > previous && s.nitro === previous + s.draftRate * dt);
+  }
+  const reserve = s.nitro;
+  s.rivals[0].d += 100;
+  ticks(s, 12, { gas: true });
+  assert.ok(s.nitro < 1 && Math.abs(s.nitro - (reserve - 0.4 * 12 * dt)) < 1e-10);
+  assert.equal(s.boost, 4);
+  const braking = drafting(assisted);
+  ticks(braking, 1, { gas: true, brake: true, nitro: true });
+  assert.equal(braking.boost, 0);
+  assert.equal(braking.v, 48 - 24 * dt);
+}
+
+// Full normal boost at speed, then three seconds of uninterrupted throttle.
+// Baseline losses with the camera fade alone: 1.216, 2.986 and 4.785 m/s.
+for (const assisted of [true, false]) {
+  const s = Drive.create(assisted);
+  Object.assign(s, { d: 1200, v: 50 });
+  function drive(nitro = false) {
+    const steer = Math.max(-1, Math.min(1, -s.x * 0.4 - s.yaw));
+    ticks(s, 1, { gas: true, steer, nitro });
+    assert.ok(!s.crash && !s.air && !s.draftRate);
+  }
+  drive(true);
+  for (let i = 1; i < 240; i++) drive();
+  assert.equal(s.boost, 0);
+  assert.equal(s.boostTail, 1);
+  const peak = s.v, losses = [];
+  for (const baseline of [1.216, 2.986, 4.785]) {
+    for (let i = 0; i < 60; i++) drive();
+    const loss = peak - s.v;
+    assert.ok(loss > 0 && loss <= baseline * 0.6, `Loss ${loss} vs ${baseline} m/s`);
+    losses.push(loss.toFixed(3));
+  }
+  assert.ok(peak - s.v >= 4.785 * 0.4);
+  assert.ok(s.boostTail < 0.001);
+  console.log(`${assisted ? 'Assisted' : 'Manual'} loss at 1/2/3 s: ${losses.join('/')} m/s`);
+}

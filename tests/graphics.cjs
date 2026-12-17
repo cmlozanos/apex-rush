@@ -53,7 +53,13 @@ const assert=require('node:assert/strict');
     for(const [type,x] of [['touchStart',520],['touchMove',360],['touchEnd',0]]){
       await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:300}]:[]});
     }
-    await p.waitForSelector('#draft',{timeout:6500});await snap('draft');
+    await p.waitForSelector('#draft',{timeout:6500});
+    await p.waitForSelector('#reserve',{timeout:3000});
+    const charge=await p.textContent('#reserve');assert.ok(parseInt(charge)>100);
+    await p.keyboard.press('Space');
+    await p.waitForFunction(n=>parseInt(document.querySelector('#reserve').textContent)>n&&document.querySelector('#cue').textContent.includes('Nitro'),parseInt(charge),{timeout:2500});
+    console.log('Turbo in wake:',charge,'→',await p.textContent('#reserve'));
+    await snap('draft');
     await p.waitForSelector('#draft',{state:'hidden'});
     assert.deepEqual(errors,[]);console.log('PASS profiles, models and wake');
   }finally{await browser.close()}

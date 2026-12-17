@@ -80,3 +80,6 @@ h1 i,#counter{color:#dcff41}
 #quality{min-height:44px;font-size:16px;padding:0 6px;border-radius:10px;color:var(--family-ink);background:var(--family-button)}
 #draft{position:absolute;top:27%;left:3%;color:#9dfffc;background:#082741e8;border-radius:20px;padding:4px 14px}
 #pad [data-key=nitro] i{box-shadow:0 0 calc(18px * var(--wake,0)) calc(5px * var(--wake,0)) #53ffff}
+
+#reserve{position:absolute;bottom:calc(var(--size)*.88 + 6px);right:calc(max(46px,var(--size)*.53) + max(46px,var(--size)*.44) + 2 * clamp(5px,1vw,16px));border-radius:12px;background:#102340ed;color:#ddff40;font:700 clamp(14px,2.7vh,20px) Arial!important;padding:4px 7px}
+#pad.assisted #reserve{right:0}

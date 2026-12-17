@@ -72,7 +72,7 @@
     if (!Number.isInteger(model) || !cars[model]) throw new RangeError('Invalid model');
     return {
       assisted, model, d: 0, x: 0, v: 0, yaw: 0, roll: 0, spin: 0, air: 0,
-      drift: false, nitro: 1, boost: 0, rank: 6, time: 0, finished: false,
+      drift: false, nitro: 1, boost: 0, boostTail: 0, momentum: 0, rank: 6, time: 0, finished: false,
       draft: 0, draftTarget: -1, draftRate: 0,
       crash: 0, branch: 0, vertical: 0,
       syncWindow: false, nitroDown: false, brakeDown: false, fullTap: false,
@@ -100,6 +100,10 @@
     } else car.branch = 0;
   }
 
+  function recharge(s, amount) {
+    if (s.nitro < 1) s.nitro = Math.min(1, s.nitro + amount);
+  }
+
   function suspension(s, previous, oldX, dt) {
     const ground = ramp(s.d, s.x);
     const lip = previous <= 430 && s.d > 430 ? 430 : previous <= 1580 && s.d > 1580 ? 1580 : 0;
@@ -118,7 +122,7 @@
     }
     if (s.air <= ground) {
       if (s.flight) {
-        s.nitro = Math.min(1, s.nitro + (s.barrel ? 0.8 : 0.5));
+        recharge(s, s.barrel ? 0.8 : 0.5);
         s.flight = 0;
         s.barrel = false;
         s.roll = 0;
@@ -228,7 +232,28 @@
     }
     // Only the visual trail persists after leaving the wake.
     s.draft = s.finished ? 0 : s.draftRate ? s.draftRate / 0.18 : Math.max(0, s.draft - 3 * dt);
-    s.nitro = Math.min(1, s.nitro + s.draftRate * dt);
+  }
+
+  // Resolve the net energy once, after collisions and ramp occlusion are known.
+  function updateBoost(s, input, dt) {
+    if (s.boost) {
+      s.boostTicks++;
+      s.boostTail = 1;
+    } else {
+      s.boostTail *= Math.exp(-3 * dt);
+      s.momentum *= Math.exp(-0.25 * dt);
+    }
+    if (s.draftRate) {
+      s.nitro += s.draftRate * dt;
+      if (!input.brake && (s.assisted || input.gas)) s.v += 6 * s.draftRate / 0.18 * dt;
+    } else if (s.boost) {
+      s.nitro -= drain[s.boost] * dt;
+      if (s.nitro < 1e-10) {
+        s.nitro = 0;
+        s.boost = 0;
+      }
+    }
+    s.syncWindow = s.boost === 1 && s.boostTicks >= 30 && s.boostTicks <= 48;
   }
 
   function controls(s, input, dt) {
@@ -249,28 +274,20 @@
       s.spinTime = Math.max(0, s.spinTime - dt);
       if (s.spinTime < 1e-10) s.spinTime = 0;
       s.spin = s.spinTime ? tau * (1 - s.spinTime / 0.8) : 0;
-      if (!s.spinTime) s.nitro = Math.min(1, s.nitro + 0.35);
+      if (!s.spinTime) recharge(s, 0.35);
     }
 
     if (input.brake || (!s.assisted && (!input.gas || s.v < 0))) s.boost = 0;
     else if (nitroTap && s.nitro > 0) {
       if (!s.boost) {
+        // A rolling start carries more momentum than launching from rest.
+        s.momentum = 0.75 * clamp(s.v / 40, 0, 1);
         s.boost = 1;
-        s.fullTap = s.nitro === 1;
+        s.fullTap = s.nitro >= 1;
         s.boostTicks = 0;
       } else if (s.syncWindow) s.boost = 2;
       else if (s.boost === 1 && s.boostTicks <= 18) s.boost = s.fullTap ? 4 : 3;
     }
-    if (s.boost) {
-      s.boostTicks++;
-      s.nitro = Math.max(0, s.nitro - drain[s.boost] * dt);
-      if (s.nitro < 1e-10) {
-        s.nitro = 0;
-        s.boost = 0;
-      }
-    }
-    // The HUD describes the next accepted rising edge, not the one just consumed.
-    s.syncWindow = s.boost === 1 && s.boostTicks >= 30 && s.boostTicks <= 48;
   }
 
   function step(s, input, dt) {
@@ -288,11 +305,14 @@
       const bend = Math.abs(curve(s.d));
       const guided = s.assisted && bend > 0.0023;
       s.drift = !s.spinTime && !!input.brake && (!!turn || guided) && s.v > 17 && s.air === 0;
-      if (s.drift) s.nitro = Math.min(1, s.nitro + stats.drift / 300 * dt);
+      if (s.drift) recharge(s, stats.drift / 300 * dt);
       const cruise = 50 + (stats.speed - 75) * 0.035 - 400 * bend * (1 + (75 - stats.grip) / 150) + routeSpeed(s);
       let target = cruise;
       let acceleration = 12 + (stats.accel - 75) * 0.1;
-      let braking = input.brake ? 24 : 1.8;
+      // With gas held, blend drag back in and ease toward cruise from above.
+      if (input.brake || (!s.assisted && !input.gas)) s.momentum = 0;
+      const drag = 1 - Math.max(s.boostTail, s.momentum);
+      let braking = input.brake ? 24 : drag * clamp((s.v - cruise) * 4, 0, 1.8);
       if (input.brake && !s.spinTime) {
         if (s.drift) target = s.assisted ? 34 : Math.min(34, s.v - 6 * dt);
         else if (s.assisted || s.v > 0 || s.d === 0) target = 0;
@@ -322,7 +342,10 @@
     s.time += dt;
     s.finished = s.d === finish;
     updateDraft(s, dt, collided);
+    updateBoost(s, input, dt);
     if (s.finished || s.crash > 0) {
+      s.boostTail = 0;
+      s.momentum = 0;
       s.syncWindow = false;
       s.spin = 0;
       s.spinTime = 0;

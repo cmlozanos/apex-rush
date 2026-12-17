@@ -18,7 +18,7 @@ El microensayo mide 180 estados de carrera a 800×450, 80 bandas, seis coches si
 
 ## Apex Rush 3D · garaje y circuitos
 
-Con `make run`, abre [Apex Rush 3D](http://127.0.0.1:4196/prototype/). No sustituye la versión clásica. Usa WebGL 1, Three.js r160 local ([MIT](prototype/THREE-LICENSE.txt)) y el perfil, retos y puntos de Family V2. Caché propia. Tras actualizar una instalación antigua, abre con conexión y cierra todas las pestañas del prototipo antes de volver a entrar para activar el worker nuevo. No hace falta borrar datos.
+Con `make run`, abre [Apex Rush 3D](http://127.0.0.1:4196/prototype/). No sustituye la versión clásica. Usa WebGL 1, Three.js r160 local ([MIT](prototype/THREE-LICENSE.txt)) y el perfil, retos y puntos de Family V2. Caché propia. Si vienes de la versión antigua, recarga con conexión para que el navegador detecte el nuevo worker y vuelve a cargar una vez instalado. En adelante el juego busca cambios al abrir, recuperar el foco o la conexión, volver a Inicio y cada minuto en el menú visible. Una actualización completa se aplica en el menú, sin cortar la carrera ni borrar datos.
 
 - **Garaje**: cambia con las flechas o deslizando el nombre; arrastra el coche para girarlo o usa los controles de giro. Las barras comparan velocidad, aceleración, agarre, derrape, nitro, resistencia y salto. Hay doce carrocerías, pintura de fábrica y seis colores. Confirma con Elegir. Se recuerdan coche, pintura y última modalidad en el dispositivo si se permite almacenamiento. La pista se conserva durante la sesión.
 - **Circuitos**: cambia con las flechas o desliza el escenario. Ocho trazados de 2,4 km con curvas, pendientes y paisajes propios. Comparten posiciones de rampas y bifurcación. Cinco rivales de modelos diferentes por carrera.
@@ -36,6 +36,11 @@ Prueba a subir una sola vez la palanca cuando la barra de carrera esté a la mit
 
 ### Rebufo y calidad 3D
 
-Sigue a un rival por el mismo ramal y alinea tu coche con él. El [rebufo](docs/rebufo.png) recarga hasta un 18 % de depósito por segundo a 5–menos de 10 m, 12 % a 10–menos de 20 m y 6 % a 20–35 m. Depende de la velocidad y la alineación. Solo cuenta el mejor rival. El turbo activo sigue consumiendo energía; la estela puede compensar parte del consumo. No recarga por debajo de 5 m, al chocar, en vuelo, en sentido contrario ni a través de rampas.
+Sigue a un rival por el mismo ramal y alinea tu coche con él. El [rebufo](docs/rebufo.png) recarga hasta un 18 % de depósito por segundo a 5–menos de 10 m, 12 % a 10–menos de 20 m y 6 % a 20–35 m. Depende de la velocidad y la alineación. Solo cuenta el mejor rival. En estela válida se suspende el consumo de turbo y la carga sigue subiendo, incluso por encima del 100 %. El porcentaje extra se ve sobre la palanca. La estela también da empuje al acelerar, con o sin turbo. Al salir vuelve el consumo normal y se aprovecha el excedente. No recarga por debajo de 5 m, al chocar, en vuelo, en sentido contrario ni a través de rampas.
 
 Adultos → Calidad gráfica permite elegir Ligero, Equilibrado, Alto o Ultra durante la sesión. Adaptativa es la opción inicial y ajusta la calidad según los tiempos de cuadro. Si hay tirones, prueba Ligero. Alto y Ultra utilizan un filtro adicional de bordes. No se sustituyen controles ni se altera la física. [Comparación y pruebas](docs/quality.md).
+
+
+### Actualizaciones y mediciones
+
+Tras editar recursos 3D, ejecuta `make bundle` y `make check-3d`. La huella SHA-256 abreviada cubre los recursos enumerados por `prototype/sw.js` y los pictogramas. Añadir cualquier nuevo módulo al precaché. `make bundle` actualiza la marca en el HTML y el worker; la comprobación falla si no coinciden. La URL del worker no cambia. Se fuerza la descarga de la nueva revisión sin reutilizar la caché HTTP. No se purgan las cachés previas ni las de otros juegos. [Pruebas de transición y dinámica](docs/boost.md).

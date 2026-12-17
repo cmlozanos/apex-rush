@@ -1,12 +1,26 @@
 importScripts('../reading-words.js');
-const name='apex-3d-5';
-const paths=['./','index.html','race.css','main.js','controls.js','selection.js','quality.js','edges.js','ride.js','wake.js','world.js','physics.js','car.js','three.module.js','THREE-LICENSE.txt','manifest.webmanifest',
+const version='8f819043c1628cc7';
+const name='apex-3d-'+version;
+const paths=['./','index.html','race.css','main.js','updates.js','controls.js','selection.js','quality.js','edges.js','ride.js','wake.js','world.js','physics.js','car.js','three.module.js','THREE-LICENSE.txt','manifest.webmanifest',
   '../learning-gate.js','../learning-profile.js','../reading-words.js','../READING_ASSETS.md','../READING_WORDS.md','../icon-192.png','../icon-512.png',
   '../family-v2/family.js','../family-v2/family.css','../family-v2/playwrite-es.ttf','../family-v2/OFL.txt',
   ...self.LearningWords.map(w=>'../reading-images/'+w.id+'.png')];
 const urls=new Set(paths.map(path=>new URL(path,self.location).href));
-self.addEventListener('install',e=>e.waitUntil(caches.open(name).then(cache=>cache.addAll([...urls]))));
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
-self.addEventListener('fetch',e=>{
-  if(e.request.method==='GET'&&urls.has(e.request.url))e.respondWith(caches.open(name).then(async cache=>(await cache.match(e.request))||fetch(e.request)));
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+  const cache=await caches.open(name);
+  // Bypass the HTTP cache for the complete graph, including nested ES imports.
+  await cache.addAll([...urls].map(url=>new Request(url,{cache:'reload'})));
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
+self.addEventListener('message',event=>{
+  if(event.data==='apex-3d:version')event.source?.postMessage({type:event.data,version});
+});
+self.addEventListener('fetch',event=>{
+  const request=event.request;
+  if(request.method!=='GET')return;
+  const url=new URL(request.url);
+  if(request.mode==='navigate')url.search='';
+  if(!urls.has(url.href))return;
+  event.respondWith(caches.open(name).then(async cache=>(await cache.match(url.href))||fetch(request)));
 });

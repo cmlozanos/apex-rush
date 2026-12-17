@@ -1,3 +1,4 @@
+import {updates} from './updates.js';
 import {edges} from './edges.js';
 import {support,suspension,detail} from './ride.js';
 import {wake} from './wake.js';
@@ -18,8 +19,9 @@ function unavailable(){
 if(!gl)unavailable();else init();
 
 function init(){
+  const applyUpdate=updates(()=>mode==='menu'&&!frozen);
   const selection={...preferences(),track:0};
-  let angle=0,drag=null;
+  let angle=0,drag=null,boostView=0;
   const adaptive=quality(sizeBuffer);
   $('quality').onchange=e=>{adaptive.select(e.target.value);draw();};
   const renderer=new T.WebGLRenderer({canvas,context:gl});
@@ -129,7 +131,7 @@ function init(){
     const lateral=menu?4:s.x*.84-(motion?s.yaw*2:0);
     camera.position.copy(point(s.d-back,lateral,menu?2.35:3.3+s.air*.64,s.branch));
     const target=point(s.d+(menu?0:10),menu?(portrait?0:-3.2):s.x*.72,menu?(portrait?-1.75:.86):.6+s.air*.43,s.branch);
-    camera.fov=(menu?38:48+pull*9+(motion?s.boost*2:0))+Math.max(0,1-camera.aspect)*43;
+    camera.fov=(menu?38:48+pull*9+(motion?boostView*2:0))+Math.max(0,1-camera.aspect)*43;
     camera.updateProjectionMatrix();camera.lookAt(target);
     if(!menu&&motion)camera.rotateZ(-Drive.curve(s.d)*s.v*.15-s.yaw*.1);
     sky.position.copy(camera.position);
@@ -141,7 +143,11 @@ function init(){
       if($(id).textContent!==value)$(id).textContent=value;
     }
     $('route').firstElementChild.style.transform=`scaleX(${s.d/2400})`;
-    $('pad').style.setProperty('--tank',Math.round(s.nitro*100)+'%');
+    const percent=Math.round(s.nitro*100);
+    $('pad').style.setProperty('--tank',Math.min(100,percent)+'%');
+    const reserve=$('reserve');
+    reserve.hidden=percent<=100;
+    if(!reserve.hidden&&reserve.textContent!==percent+'%')reserve.textContent=percent+'%';
     $('pad').querySelector('[data-key=nitro]').classList.toggle('perfect',s.syncWindow);
   }
   function sizeBuffer(){
@@ -164,7 +170,10 @@ function init(){
         const error=aim.x-state.x-state.yaw*state.v/7;
         input.left=error<-.25;input.right=error>.25;
       }
-      Drive.step(state,input,1/60);credit-=1/60;
+      Drive.step(state,input,1/60);
+      // Ease the lens on the simulation clock, independent of rendering FPS.
+      boostView+=((state.boost||0)-boostView)*(state.boost ? .16 : .045);
+      credit-=1/60;
     }
     if(state.finished){FamilyV2.award('3d-'+run,10);show('finish');return;}
     draw();frame=requestAnimationFrame(tick);
@@ -180,13 +189,14 @@ function init(){
       canvas.focus();
     }else display(selection,mode);
     sync();draw();
+    if(next==='menu')window.dispatchEvent(new Event('apex-3d:menu'));
   }
   let aim=null;
   function home(){
     mode='menu';angle=0;aim=null;state=Drive.create(selection.help,selection.model);vehicles();show(mode);
   }
   function start(help){
-    selection.help=help;save(selection);aim=null;angle=0;
+    selection.help=help;save(selection);aim=null;angle=0;boostView=0;
     state=Drive.create(help,selection.model);run++;show('race');
   }
   function browse(step){
@@ -247,8 +257,7 @@ function init(){
   window.visualViewport?.addEventListener('resize',resize);
   window.addEventListener('familyv2:appearance',draw);
   canvas.addEventListener('webglcontextlost',()=>{cancelAnimationFrame(frame);unavailable();});
-  FamilyV2.register({home,pause(){frozen=true;sync();},resume(){frozen=false;sync();if(running())canvas.focus();}});
+  FamilyV2.register({home,pause(){frozen=true;sync();},resume(){frozen=false;applyUpdate();sync();if(running())canvas.focus();}});
   LearningGate.mount({gameId:'apex-rush',onLock(){locked=true;sync();},onUnlock(){locked=false;sync();}});
   loadTrack();sizeBuffer();home();
-  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js');
 }

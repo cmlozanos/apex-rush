@@ -7,9 +7,9 @@ function reflections(shader) {
     float sky = reflect(eye, n).y;
     float horizon = max(0.0, 1.0 - abs(sky - 0.18) * 4.0);
     float rim = 1.0 - abs(dot(eye, n));
-    vColor.rgb *= 1.0 + gloss * (0.38 * sky - 0.16);
+    vColor.rgb *= 1.0 + gloss * (0.30 * sky - 0.13);
     vColor.rgb += gloss * vec3(0.49, 0.72, 1.0) *
-      (0.33 * horizon * horizon + 0.42 * rim * rim + 0.11 * max(sky, 0.0));`);
+      (0.25 * horizon * horizon + 0.30 * rim * rim + 0.11 * max(sky, 0.0));`);
 }
 
 // Metres, ground at y=0. The two batches use baked facet colours, independent of scene lights.
