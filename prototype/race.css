@@ -126,3 +126,7 @@ h1 i,#counter{color:#dcff41}
  #hub{gap:5px;margin-bottom:7px}#summary{margin:4px 0 8px}#picks{margin-bottom:7px}
  #objective{max-width:97%;white-space:normal;line-height:1.45;width:max-content}
 }
+
+#pad.sport:not(.assisted) [data-key=brake],#pad.explore [data-key=brake]{margin-left:auto;order:0}
+#recover{position:absolute;right:3%;top:38%;min-height:46px;background:#deff42;color:#10172a;border:none;border-radius:12px;padding:6px 12px;font-size:16px}
+#picks strong{overflow-wrap:anywhere}

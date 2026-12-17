@@ -33,7 +33,7 @@ const assert=require('node:assert/strict');
     await p.waitForFunction(()=>parseInt(document.querySelector('#speed').textContent)>55);
     await p.tap('#home');
   }
-  await p.tap('#events');assert.equal(await p.locator('#choices button').count(),14);
+  await p.tap('#events');assert.equal(await p.locator('#choices button').count(),17);
   await p.tap('#event-free');await p.tap('#goManual');await p.waitForTimeout(300);
   assert.equal(await p.textContent('#speed'),'0 km/h');await p.tap('#home');
   assert.deepEqual(errors,[]);console.log('PASS offline progress/advance/reopen, tuning, raid, formula and free');

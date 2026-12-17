@@ -1,6 +1,14 @@
 # Carrera y copas de Apex Rush 3D
 
-En el [menú](menu-3d.png), pulsa **Dakar** o **Fórmula 1**, elige coche y pulsa **Preparar salida**. En Automático el coche acelera y se centra solo. En Manual hay que mantener Gas y girar con el volante. Los dos permiten frenar y usar la palanca de turbo.
+En el [menú](menu-3d.png), pulsa **Dakar** o **Fórmula 1**, elige coche y pulsa **Preparar salida**. En Automático el coche acelera y se centra solo. En Manual hay que mantener Gas y girar con el volante. Los dos permiten frenar. La palanca de nitro se reserva para las pruebas arcade.
+
+## Disciplinas
+
+- **Fórmula 1** → monoplaza → Preparar salida. [Salida y meta](formula-laps.png) coinciden físicamente. Cada uno de los tres grandes premios tiene **dos vueltas**, no dos etapas. Cada vuelta tiene tres sectores. En meta puedes comparar ambas y ver la mejor. Los récords de una pasada se conservan por separado.
+- **Dakar** → [cinco vehículos](raid-grid.png). Además de Duna Norte y Zarpa, hay interpretaciones originales inspiradas en el Ford Raptor T1+ y el Audi RS Q e-tron de Sainz y el Toyota Hilux de Alonso. Sin licencias oficiales ni pilotos representados. El camino compacto es más rápido que la tierra, grava, arena, arena profunda, dunas y roca exteriores. No hay rampas artificiales. Balizas guiadas y copa por puntos, no clasificación oficial por tiempos.
+- **Pruebas → [Dunas](dunes.png)** → elige uno de los cinco. Conduce en cualquier dirección, sin rivales, vuelta, premios ni meta. Automático mantiene el gas y tú usas el volante. En Manual, frena hasta detenerte y mantén el freno para retroceder. Recolocar endereza el vehículo en el sitio. Los vuelcos también se recuperan solos. Los sectores del paisaje se reutilizan a medida que avanzas.
+- **Pruebas → [Karting](kart.png)** → dos vueltas en kart, cinco rivales, dirección corta y barreras bajas. El objetivo es ganar. Las tres variantes miden 900, 1020 y 1140 m, según el grupo del circuito seleccionado. En Karting y Fórmula hay rebufo pero no se convierte en nitro.
+- **Pruebas → [Urbano · Nitro](street.png)** → consigue podio en la variante urbana. Sin rampas; el recorrido de cada ramal depende de la curva y de tu línea. La reserva puede superar el 100 % en rebufo. Acrobacias conserva las rampas y los giros. En Carrera rápida las reglas son arcade aunque elijas un coche de competición.
 
 ## Tres pruebas por copa
 
@@ -18,7 +26,17 @@ También puedes elegir Clásica (dos vueltas), Sprint, Contrarreloj, Rey del der
 
 El taller tiene diez mejoras de tres niveles y ocho opciones estéticas. Las monedas y XP no se compran ni sustituyen los puntos educativos. El progreso se guarda en `apex-3d-progress` en el navegador local. No se sincroniza entre dispositivos. Borrar los datos del sitio elimina esa partida.
 
-## Evidencia local · d41c20b9d74a517a
+## Verificación local · 6ed73454dc6a9ddc
+
+| Responsable | Comprobación | Resultado |
+|---|---|---|
+| Física | `make check-3d`: cambios de vuelta, seis parciales, retroceso, doblados, llegada interpolada, contactos, 42 combinaciones de raid y F1, 100 mallas y geometría de 24 + 9 pistas | Pasó. Incluye Carrera y persistencia. El primer intento trataba el número de vueltas como metros múltiplos de cinco; ahora se comprueban por separado. |
+| Exploración | `tests/dunes.mjs`, 120 s simulados por modelo tras marcha atrás y giro completo | 3967–4920 m acumulados, sin sustituir geometrías. No mide FPS. |
+| Integración | `make cups` Chromium 95 offline: selección, conducción, control de pausa, salidas de pista y continuidad de las copas. `tests/disciplines.cjs` también en 151 | Primer Dakar 54,18 s; primer GP 38,50 + 35,90 = 74,40 s. Ambos primeros en automático en esta ejecución. |
+| Regresión | `tests/updates.cjs`, `tests/graphics.cjs`, `tests/career.cjs` en 95 | Cambio de versión, 20 vistas del garaje, perfiles, estela y avance offline correctos. |
+| Pantallas | `tests/tablets.cjs` en 95 y 151, 14 tamaños por navegador | Sin errores de controles de la matriz general. Medianas de hasta 58,3 ms con pruebas simultáneas; no garantiza fluidez ni cubre cada modalidad en cada ancho. Pendiente Android físico. |
+
+## Evidencia histórica · d41c20b9d74a517a
 
 - `make check-3d`: controlador automático con recarga entre 100 fases, seis licencias, copas, guardado y errores de almacenamiento. 24 llegadas especiales (4 coches × 3 pruebas × 2 controles). Mallas: 80 variantes y 24 pistas más seis especiales. No es una prueba con niños.
 - Con servidor local y Playwright, `make browser-3d` en Chromium 95 y 151: actualización diferida y offline, avance de fase 1 a 2, taller, controles, turbo y gráficos. `make cups` en Chromium 95: primera manga offline de cada especial, recarga, continuidad y clasificaciones independientes.

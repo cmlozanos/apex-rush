@@ -28,7 +28,7 @@ assert.ok(load(jumps).data.badges.includes('Primera victoria'));
 assert.equal(third.data.badges.filter(b=>b==='Diez saltos').length,1);
 let store=load(storage);
 for(const patch of [{level:0},{level:2},{level:101},{lesson:7},{stars:4},{time:NaN},{id:''},
-  {key:'__proto__'},{model:16},{track:24},{rank:0},{passes:-1},{maxCharge:Infinity}]){
+  {key:'__proto__'},{model:20},{track:24},{rank:0},{passes:-1},{maxCharge:Infinity}]){
   assert.deepEqual(store.complete({...run,...patch}),none);
   assert.equal(storage.raw,null);
 }
@@ -65,7 +65,7 @@ store=load(storage);
 assert.equal(store.data.next,101);
 assert.deepEqual(store.complete(run),none);
 assert.deepEqual(store.complete({...run,id:'over',level:101}),none);
-assert.equal(store.buy(16,'engine'),false);
+assert.equal(store.buy(20,'engine'),false);
 assert.equal(store.buy(1,'constructor'),false);
 assert.equal(store.plate(15,'ABC'),false);
 let balance=store.data.coins;

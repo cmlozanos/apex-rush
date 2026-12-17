@@ -17,11 +17,12 @@
     [-2, 0.58, 6, 10, 4, 2, 7],  // Sky Circuit
     [2, 0.55, 5, 5, 2, 3, 5]     // Galaxy Speedway
   ];
-  let track, layout, straight, trackDrag, series, trackSeries;
+  let variant, track, layout, straight, trackDrag, series, trackSeries;
 
   function setTrack(index, drag = false, category = '') {
     if (!Number.isInteger(index) || index < 0 || index >= 24) throw new RangeError('Invalid track');
-    const variant = Math.floor(index / 8), theme = index % 8;
+    variant = Math.floor(index / 8);
+    const theme = index % 8;
     track = tracks[theme].slice();
     if (variant) track[1] = Math.min(0.59, track[1]);
     // Alternate routes change turn sequence and crest placement, not just scale.
@@ -37,8 +38,10 @@
     straight = trackDrag = drag;
     series = trackSeries = category;
     const split = 800 + variant * (150 + 15 * theme);
+    const distance = 2400 + variant * (500 + 35 * theme);
+    const length = series === 'kart' ? 900 + 120 * variant : circuit() ? Math.round(distance/10)*10 : distance;
     layout = Object.freeze({
-      length: 2400 + variant * (500 + 35 * theme),
+      length, laps: circuit() ? 2 : 1,
       first: 400 + variant * (55 + 5 * theme),
       second: 1550 + variant * (340 + 25 * theme),
       split, join: split + 400
@@ -47,7 +50,13 @@
   setTrack(0);
 
   // Differentiate a bounded heading so the integrated road never spirals.
+  function circuit() { return series === 'formula' || series === 'kart'; }
   function curve(d) {
+    // Opposite half-laps have opposite tangents. Their displacements cancel.
+    if (circuit()) {
+      const k = 2*Math.PI/layout.length, a = k*d;
+      return k * (1 - 1.25*Math.cos(2*a) + (series === 'kart' ? .65 : 1.35)*Math.sin((4+2*variant)*a));
+    }
     if (straight) return 0;
     const k = track[0] * Math.PI / (layout.length / 2);
     const k2 = track[2] * Math.PI / (layout.length / 2);
@@ -55,6 +64,10 @@
   }
 
   function height(d) {
+    if (circuit()) {
+      const a = 2*Math.PI*d/layout.length;
+      return (series === 'kart' ? 1 : 4) * Math.sin(a) * Math.sin((2+variant)*a);
+    }
     if (straight) return 0;
     // Sinusoidal crests meet the neighbouring sectors with zero slope.
     const dunes = surface(d) === 'dunas' ? 1.4 * Math.sin(d * Math.PI / 100) ** 2 : 0;
@@ -66,10 +79,11 @@
   function surface(d, category = series, x = 0) {
     const lateral = Math.abs(x);
     if (category === 'raid') {
+      if (lateral >= 24 && terrain[Math.floor(Math.max(0,d)/300)%4] === 'arena') return 'arena profunda';
       if (lateral >= 6.6 && lateral < 11) return 'tierra';
       return terrain[Math.floor(Math.max(0, d) / 300) % 4];
     }
-    if (category === 'formula') {
+    if (category === 'formula' || category === 'kart') {
       if (lateral >= 10.3) return 'grava';
       if (lateral >= 8.5) return 'hierba';
       if (lateral >= 6.6) return 'escapatoria';
@@ -79,7 +93,7 @@
   }
 
   function ramp(d, x) {
-    if (straight || series === 'formula') return 0;
+    if (straight || openCourse() || series === 'street') return 0;
     const start = x > 0 ? layout.first : layout.second;
     if (Math.abs(x) < 1 || Math.abs(x) > 5.5 || d < start || d > start + 30) return 0;
     return (d - start) / 12 * (x > 0 ? 1 : 1 + 0.35 * ((x + 1) / 4.5) ** 2);
@@ -111,13 +125,17 @@
     car('Duna Norte', 0xf6b533, 68, 72, 89, 58, 65, 98, 86),
     car('Zarpa', 0xfe5428, 80, 84, 69, 92, 76, 72, 99),
     car('Vórtice', 0x2456ff, 100, 94, 91, 42, 82, 49, 40),
-    car('Cénit', 0x12ddb0, 94, 96, 100, 38, 85, 53, 43)
+    car('Cénit', 0x12ddb0, 94, 96, 100, 38, 85, 53, 43),
+    car('Raptor T1+', 0x15398b, 91, 87, 92, 65, 70, 98, 92),
+    car('RS Q e-tron E2', 0xbfc3c8, 88, 99, 91, 67, 72, 89, 88),
+    car('Hilux', 0xf5f5f5, 84, 82, 96, 61, 68, 100, 86),
+    car('Kart Chispa', 0xffbd22, 62, 96, 93, 84, 65, 48, 41)
   ];
 
-  const axles = [1.42,1.42,1.42,1.42,1.66,1.42,1.42,1.42,1.56,1.59,1.42,1.63,1.49,1.55,1.79,1.75];
+  const axles = [1.42,1.42,1.42,1.42,1.66,1.42,1.42,1.42,1.56,1.59,1.42,1.63,1.49,1.55,1.79,1.75,1.50,1.54,1.45,1.05];
   cars.forEach((stats, i) => {
     stats.axle = axles[i];
-    stats.half = i >= 14 ? .8175 : i >= 12 ? .83 : i === 8 ? .82 : i === 9 || i === 11 ? .815 : .87;
+    stats.half = i === 19 ? .68 : i === 18 ? .84 : i >= 16 ? .83 : i >= 14 ? .8175 : i >= 12 ? .83 : i === 8 ? .82 : i === 9 || i === 11 ? .815 : .87;
   });
 
   const profiles = [
@@ -147,11 +165,12 @@
     for (const part of parts) setup[part] = level(tuning[part] ?? 0, 3);
     straight = drag;
     series = options.series ?? trackSeries;
-    const pool = series === 'raid' ? 12 : series === 'formula' ? 14 : 0;
+    const pool = series === 'raid' ? [12,13,16,17,18] : series === 'formula' ? [14,15] : series === 'kart' ? [19] : null;
+    const arcade = !pool && series !== 'dunes';
     return {
-      difficulty, assistance, tuning: setup, free, drag, series,
+      difficulty, assistance, tuning: setup, free, drag, series, arcade,
       assisted, model, d: 0, x: 0, v: 0, yaw: 0, roll: 0, spin: 0, air: 0,
-      drift: false, nitro: 1, boost: 0, boostTail: 0, momentum: 0, rank: count + 1, time: 0, finished: false,
+      drift: false, nitro: arcade ? 1 : 0, boost: 0, boostTail: 0, momentum: 0, rank: count + 1, time: 0, finished: false,
       draft: 0, draftTarget: -1, draftRate: 0,
       crash: 0, branch: 0, vertical: 0,
       syncWindow: false, nitroDown: false, brakeDown: false, fullTap: false,
@@ -159,10 +178,10 @@
       rivals: paces.slice(0, count).map((_, i) => {
         const profile = (i + model) % profiles.length;
         return {
-          model: pool + (model + i + 1) % (pool ? 2 : 12),
+          model: pool ? pool[(pool.indexOf(model)+i+1)%pool.length] : (model+i+1)%12,
           profile, name: profiles[profile].name,
           d: 9 * (i + 1), x: i % 2 ? 3 : -3, v: 0, branch: 0, out: false,
-          air: 0, vertical: 0, flight: 0, barrel: false, roll: 0, boost: 0, nitro: 1,
+          air: 0, vertical: 0, flight: 0, barrel: false, roll: 0, boost: 0, nitro: arcade ? 1 : 0,
           draftRate: 0, passing: 0, mistake: false, nextBoost: profiles[profile].boostAt
         };
       })
@@ -175,7 +194,7 @@
 
   // Player and rivals use the same speed difference, fading at the junctions.
   function routeSpeed(car) {
-    return offset(car.d, car.branch) / 4;
+    return series === 'street' ? 0 : offset(car.d, car.branch) / 4;
   }
 
   function advance(car, distance) {
@@ -186,7 +205,7 @@
   }
 
   function recharge(s, amount) {
-    if (s.nitro < 1) s.nitro = Math.min(1, s.nitro + amount);
+    if (s.arcade && s.nitro < 1) s.nitro = Math.min(1, s.nitro + amount);
   }
 
   function suspension(s, previous, oldX, dt) {
@@ -202,7 +221,7 @@
     }
     // Compare the vertical acceleration needed to follow the crest with gravity.
     if (series === 'raid' && !s.flight && !s.air && !ground && s.v > 25 &&
-        surface(previous) === 'dunas' && Math.abs(s.x) > 6.6) {
+        surface(previous) === 'dunas') {
       const slope = (height(previous+1)-height(previous-1))/2;
       const curvature = height(previous+1)+height(previous-1)-2*height(previous);
       if (curvature*s.v*s.v < -9.81 && slope > 0) {
@@ -230,8 +249,8 @@
     }
   }
 
-  function openCourse() { return series === 'raid' || series === 'formula'; }
-  function limit() { return series === 'raid' ? 30 : series === 'formula' ? 14 : 5.5; }
+  function openCourse() { return series === 'raid' || circuit(); }
+  function limit() { return series === 'raid' ? 30 : circuit() ? 14 : 5.5; }
 
   // Relative cruising pace: single-seater, road car, 4x4, buggy; then grip and roughness.
   const soils = {
@@ -245,27 +264,41 @@
     dunas:       [.15, .30, .90, .95, .55, .7],
     roca:        [.10, .25, .85, .75, .78, 1]
   };
+  // The same material is faster on the packed line than on loose ground.
+  const packed = {
+    arena:[0,0,1,1,.88,.10], dunas:[0,0,1,1,.76,.32],
+    roca:[0,0,1,1,.82,.58], grava:[0,0,1,1,.92,.22]
+  };
+  const desert = {
+    'arena profunda':[0,0,.78,.78,.58,.38],
+    tierra:[0,0,.96,.96,.86,.25], arena:[0,0,.89,.89,.67,.2],
+    dunas:[0,0,.70,.70,.55,.7], roca:[0,0,.62,.62,.78,1], grava:[0,0,.92,.92,.83,.45]
+  };
   const road = { grip: 1, rough: 0, speed: 0, pace: 1, pull: 0, rearSlip: 0 };
   function handling(car) {
     if (!openCourse()) return road;
-    const m = car.model, type = m >= 14 ? 0 : m === 12 ? 2 : m === 13 ? 3 : 1;
+    const m = car.model, type = m === 14 || m === 15 ? 0 : m === 13 ? 3 : m === 12 || (m>=16 && m<=18) ? 2 : 1;
     const yaw = car.yaw || 0, sin = Math.sin(yaw), cos = Math.cos(yaw);
     const {axle, half} = cars[m];
     function tyre(z, x) {
-      return soils[surface(car.d + z*cos - x*sin, series, car.x + z*sin + x*cos)];
+      const d = car.d + z*cos - x*sin, lateral = car.x + z*sin + x*cos;
+      const ground = surface(d, series, lateral);
+      return series === 'raid' && (type === 2 || type === 3) ?
+        (Math.abs(lateral)<6.6 ? packed[ground] : desert[ground]) : (soils[ground] || soils.arena);
     }
     const fl = tyre(axle,-half), fr = tyre(axle,half), rl = tyre(-axle,-half), rr = tyre(-axle,half);
     const front = (fl[type]+fr[type])/2, rear = (rl[type]+rr[type])/2;
     const pace = (front+rear)/2;
+    const traction = type === 2 ? .14 + (cars[m].grip-89)*.005 : 0;
     const pull = (fl[type]+rl[type]-fr[type]-rr[type]) * .055;
     const load = type === 0 ? Math.min(1, (car.v/70)**2) * (m === 15 ? .45 : .32) : 0;
     const rough = (fl[5]+fr[5]+rl[5]+rr[5]) * .25 * (type === 2 ? .65 : 1) /
       (1 + (car.tuning?.suspension ?? 0) * .3);
-    const grip = ((fl[4]+fr[4])* .32 + (rl[4]+rr[4])* .18 + (type === 2 ? .14 : 0)) *
+    const grip = ((fl[4]+fr[4])* .32 + (rl[4]+rr[4])* .18 + traction) *
       (1 + load) * (.35 + .65 * front);
     const slope = series === 'raid' ? Math.max(0, height(car.d+1)-height(car.d)) : 0;
     return { grip: grip * (1 - slope*2), rough, pace, pull, rearSlip: Math.max(0,front-rear),
-      speed: (type === 0 ? (m === 15 ? 17 : 20) : 0) - slope*25 - rough*3 };
+      speed: (type === 0 ? (m === 15 ? 17 : 20) : m === 19 ? -20 : (cars[m].speed-75)*.1) - slope*25 - rough*3 };
   }
 
   function rockX(d, side) {
@@ -306,7 +339,17 @@
 
   // Shorter path on the inside of a bend, longer on the outside.
   function travel(car, dt) {
-    const scale = series === 'raid' ? 1 - car.x * curve(car.d) : 1;
+    // A tow helps on the straight, without creating a bank of energy.
+    if (circuit() && car.draftRate && car.v > 0 && !car.brakeDown && (car.assisted || car.gas || car.profile !== undefined)) {
+      car.v += Math.min(.18,car.draftRate) * 9 * dt;
+    }
+    let scale = openCourse() ? 1 - car.x * curve(car.d) : 1;
+    if (series === 'street') {
+      const x = offset(car.d,car.branch);
+      const lateral = (offset(car.d+1,car.branch)-offset(car.d-1,car.branch))/2;
+      scale = Math.hypot(1-(car.x+x)*curve(car.d),lateral);
+    }
+    car.before = car.d;
     advance(car, car.v * Math.cos(car.yaw || 0) * dt / scale);
   }
 
@@ -315,7 +358,7 @@
     const centering = s.assistance && !turn ? clamp(-s.x * 0.055, -.32, .32) * (s.assistance / 3) : 0;
     const stats = cars[s.model];
     const guide = s.drift && !turn ? bend * 0.34 : 0;
-    const target = turn * (s.drift ? 0.33 + (stats.drift - 75) * 0.003 : 0.2) + centering + guide + feel.pull + turn * feel.rearSlip * .18;
+    const target = turn * (series === 'kart' ? .29 : s.drift ? 0.33 + (stats.drift - 75) * 0.003 : 0.2) + centering + guide + feel.pull + turn * feel.rearSlip * .18;
     if (series === 'formula' && !s.assisted && !s.spinTime && s.v > 58 && Math.abs(turn) > .85 &&
         (feel.rearSlip > .18 || feel.pace < .6) && Math.abs(s.yaw) > .15) {
       s.spinTime = .8;
@@ -332,28 +375,50 @@
     boundary(s, previous);
   }
 
+  function gapTo(a, b) {
+    return signedGap(b.d - a.d);
+  }
+
+  function signedGap(gap) {
+    return circuit() ? gap - Math.round(gap/layout.length)*layout.length : gap;
+  }
+
   function contact(a, b) {
-    const gap = b.d - a.d;
-    if (Math.abs(gap) >= 4.4) return;
+    if (a.done || b.done) return;
+    const gap = gapTo(a,b);
+    const span = series === 'kart' ? 2.7 : 4.4;
+    const before = openCourse() ? signedGap(b.before-a.before) : gap;
+    const swept = openCourse() && gap*before < 0 && Math.abs(before)>span && Math.abs(gap-before)<layout.length/2;
+    if (Math.abs(gap) >= span && !swept) return;
     const dx = b.x + offset(b.d, b.branch) - a.x - offset(a.d, a.branch);
-    if (Math.abs(dx) >= 2 || Math.abs((a.air ?? ramp(a.d, a.x)) - (b.air ?? ramp(b.d, b.x))) > 1.4) return;
-    const rear = gap >= 0 ? a : b;
+    const width = series === 'kart' ? 1.4 : 2;
+    if (Math.abs(dx) >= width || Math.abs((a.air ?? ramp(a.d, a.x)) - (b.air ?? ramp(b.d, b.x))) > 1.4) return;
+    const rear = (swept ? before : gap) >= 0 ? a : b;
     const front = rear === a ? b : a;
-    const impact = Math.max(0, rear.v - front.v);
+    const overlap = width - Math.abs(dx);
+    const side = openCourse() && !swept && (Math.abs(gap)<span*.55 || overlap<.32);
+    const impact = Math.max(0, rear.v - front.v) * (side ? .08 : 1);
     const rearMass = cars[rear.model].strength + (rear.tuning?.chassis ?? 0) * 6;
     const frontMass = cars[front.model].strength + (front.tuning?.chassis ?? 0) * 6;
     const impulse = 1.3 * impact / (rearMass + frontMass);
     rear.v -= impulse * frontMass;
     front.v += impulse * rearMass;
-    const push = (dx < 0 ? -1 : 1) * (2 - Math.abs(dx));
+    const sign = dx < 0 ? -1 : 1;
+    const push = sign * overlap;
+    if (side) {
+      const closing = Math.max(0, sign*(a.v*Math.sin(a.yaw||0)-b.v*Math.sin(b.yaw||0)));
+      const deflect = Math.min(.09, closing*.006);
+      a.yaw = (a.yaw||0) - sign*deflect;
+      b.yaw = (b.yaw||0) + sign*deflect;
+    }
     const old = a.x;
     a.x = clamp(old - push / 2, -limit(), limit());
     const other = b.x;
     b.x = clamp(other + push + a.x - old, -limit(), limit());
     a.x = clamp(old - push + b.x - other, -limit(), limit());
-    if (impact > 16 && rear === a && a.crash === 0) {
-      a.crash = a.assisted ? 0.35 : 0.6;
-      a.drift = false;
+    if (impact > 16 && !rear.crash && (openCourse() || rear === a && a.crash === 0)) {
+      rear.crash = rear.assisted ? .35 : .6;
+      rear.drift = false;
     }
     return true;
   }
@@ -365,11 +430,11 @@
     let ahead = null;
     r.draftRate = 0;
     function observe(other) {
-      if (other === r || other.out || other.branch !== r.branch) return;
-      const gap = other.d - r.d;
+      if (other === r || other.done || other.out || other.branch !== r.branch) return;
+      const gap = gapTo(r,other);
       if (gap <= 0 || gap > 35) return;
       if (!r.air && !r.flight) r.draftRate = Math.max(r.draftRate, draftRate(r, other));
-      if (!ahead || other.d < ahead.d) ahead = other;
+      if (!ahead || gap < gapTo(r,ahead)) ahead = other;
     }
     observe(s);
     s.rivals.forEach(observe);
@@ -379,16 +444,16 @@
     if (r.mistake) {
       r.lane = -p.lane * 0.4;
       r.passing = 0;
-    } else if (ahead && ahead.d - r.d < p.pass && r.v >= ahead.v - 1) {
+    } else if (ahead && gapTo(r,ahead) < p.pass && r.v >= ahead.v - 1) {
       if (!r.passing) r.passing = ahead.x > 0 ? -3 : 3;
       r.lane = r.passing;
     } else {
       r.passing = 0;
-      r.lane = ahead && ahead.d - r.d > p.pass ? ahead.x : p.lane;
+      r.lane = ahead && gapTo(r,ahead) > p.pass ? ahead.x : p.lane;
     }
+    if (!s.arcade) return;
     // Lift at the driver's chosen pace instead of spending the entire tank at once.
-    const feel = handling(r);
-    const attack = (feel.speed + 34 + 1.9 * s.difficulty + 5 * p.skill) * feel.pace;
+    const attack = 34 + 1.9 * s.difficulty + 5 * p.skill;
     if (r.mistake || r.v >= attack + 4) r.boost = 0;
     if (!r.boost && !r.mistake && r.nitro > 0.3 && r.v > 25 && r.v < attack &&
         (r.d >= r.nextBoost || r.passing)) {
@@ -397,11 +462,15 @@
     }
   }
 
+  function aheadOf(a,b) {
+    return a.d>b.d || (a.d===b.d && a.finishTime<b.finishTime);
+  }
+
   function opponents(s, dt) {
     const quick = s.difficulty === undefined;
-    if (!quick) for (const r of s.rivals) if (!r.out) planRival(s, r);
+    if (!quick) for (const r of s.rivals) if (!r.out && !r.done) planRival(s, r);
     s.rivals.forEach((r, i) => {
-      if (r.out) return;
+      if (r.out || r.done) return;
       if (r.crash) r.crash = Math.max(0, r.crash-dt);
       const previous = r.d, oldX = r.x;
       const stats = cars[r.model];
@@ -416,13 +485,19 @@
       const base = quick ? paces[i] - (s.assisted ? 0.35 : 0) : 32 + 1.6 * s.difficulty + 4 * skill;
       const pace = (base + feel.speed + (stats.speed - 75) * 0.012 + routeSpeed(r) - 400 * Math.abs(curve(r.d)) / feel.grip) * feel.pace;
       const accel = quick ? 8.5 + stats.accel / 50 : 6 + s.difficulty * 0.5 + stats.accel / 50;
-      if (r.boost) {
+      if (r.crash) r.yaw *= 1-6*dt;
+      else if (r.boost) {
         r.v += 6.3 * feel.grip * (thrust[r.boost] + (stats.nitro - 75) * 0.002) * dt;
       } else {
         r.v += clamp((r.mistake ? pace * 0.72 : pace) - r.v, -12 * feel.grip * dt, accel * feel.grip * dt);
       }
       resistance(r, feel, pace, dt);
       travel(r, dt);
+      if (circuit() && r.d >= layout.length*layout.laps) {
+        r.finishTime = s.time + dt*(layout.length*layout.laps-previous)/(r.d-previous);
+        r.d = layout.length*layout.laps;
+        r.done = true;
+      }
       if (s.free && r.d >= layout.length) {
         r.d %= layout.length;
         r.nextBoost = profiles[r.profile].boostAt;
@@ -441,9 +516,9 @@
         collided = true;
         r.draftRate = 0;
       }
-      if (r.d > s.d) s.rank++;
+      if (aheadOf(r,s)) s.rank++;
     });
-    if (!quick) for (const r of s.rivals) {
+    if (!quick && s.arcade) for (const r of s.rivals) {
       if (r.out) continue;
       if (r.air || r.mistake) r.draftRate = 0;
       if (r.draftRate) {
@@ -467,9 +542,10 @@
   }
 
   function draftRate(s, r) {
-    const gap = r.d - s.d;
-    if (r.out || gap < 5 || gap > 35 || s.branch !== r.branch || r.crash || r.air || r.flight) return 0;
-    if (!straight && series !== 'formula' && (crossesRamp(s, r, layout.first, 1) || crossesRamp(s, r, layout.second, -1))) return 0;
+    if (series === 'raid') return 0;
+    const gap = gapTo(s,r);
+    if (r.out || r.done || gap < 5 || gap > 35 || s.branch !== r.branch || r.crash || r.air || r.flight) return 0;
+    if (!straight && !openCourse() && series !== 'street' && (crossesRamp(s, r, layout.first, 1) || crossesRamp(s, r, layout.second, -1))) return 0;
     // Scale with the slower car; ignore launch creep and reverse travel.
     const speed = clamp((Math.min(s.v, r.v) - 1) / (s.assisted ? 33 : 39), 0, 1);
     const alignment = clamp((2 - Math.abs(s.x - r.x)) / 1.75, 0, 1);
@@ -518,12 +594,13 @@
     const brakeTap = input.brake && !s.brakeDown;
     const nitroTap = input.nitro && !s.nitroDown;
     s.brakeDown = !!input.brake;
+    s.gas = !!input.gas;
     s.nitroDown = !!input.nitro;
     if (s.crash > 0) return;
 
     s.brakeAge += dt;
     if (brakeTap) {
-      if (s.brakeAge <= 0.3 && s.v > 17 && !s.spinTime) {
+      if (s.arcade && s.brakeAge <= 0.3 && s.v > 17 && !s.spinTime) {
         s.spinTime = 0.8;
         s.brakeAge = 1;
       } else s.brakeAge = 0;
@@ -539,7 +616,7 @@
     }
 
     if (input.brake || (!s.assisted && (!input.gas || s.v < 0))) s.boost = 0;
-    else if (nitroTap && s.nitro > 0) {
+    else if (s.arcade && nitroTap && s.nitro > 0) {
       if (!s.boost) {
         // A rolling start carries more momentum than launching from rest.
         s.momentum = 0.75 * clamp(s.v / 40, 0, 1);
@@ -565,7 +642,7 @@
       const stats = cars[s.model];
       const bend = Math.abs(curve(s.d));
       const guided = s.assisted && s.assistance > 0 && bend > 0.0023;
-      s.drift = !s.spinTime && !!input.brake && (!!turn || guided) && s.v > 17 && s.air === 0;
+      s.drift = s.arcade && !s.spinTime && !!input.brake && (!!turn || guided) && s.v > 17 && s.air === 0;
       if (s.drift) recharge(s, stats.drift / 300 * dt);
       const setup = s.tuning;
       const feel = handling(s);
@@ -601,14 +678,18 @@
     }
     travel(s, dt);
     if (s.free) s.d %= layout.length;
-    else s.d = Math.min(layout.length, s.d);
+    else if (s.d >= layout.length*layout.laps) {
+      const finish = layout.length*layout.laps;
+      s.finishTime = s.time + dt*(finish-previous)/(s.d-previous || 1);
+      s.d = finish;
+    }
     if (!s.d && s.v < 0) s.v = 0;
     suspension(s, previous, oldX, dt);
     const collided = opponents(s, dt);
-    s.time += dt;
-    s.finished = s.d === layout.length;
+    s.finished = s.d === layout.length*layout.laps;
+    s.time = circuit() && s.finished ? s.finishTime : s.time + dt;
     updateDraft(s, dt, collided);
-    updateBoost(s, input, dt);
+    if (s.arcade) updateBoost(s, input, dt);
     if (s.finished || s.crash > 0) {
       s.boostTail = 0;
       s.momentum = 0;
@@ -621,7 +702,7 @@
     }
   }
 
-  const Drive = { cars, handling, rockX, limit, setTrack, surface, course: () => layout, create, step, offset, curve, height, ramp };
+  const Drive = { cars, gapTo, aheadOf, handling, rockX, limit, setTrack, surface, course: () => layout, create, step, offset, curve, height, ramp };
   if (typeof window !== 'undefined') window.Drive = Drive;
   if (typeof module !== 'undefined' && module.exports) module.exports = Drive;
 })();

@@ -13,7 +13,7 @@ const variants=[
   ['Acantilados','Distrito industrial','Gran cañón','Glaciar','Caldera','Cascadas','Tormenta','Anillos']
 ];
 for(const names of variants)names.forEach((name,i)=>tracks.push([name,tracks[i][0],tracks[i][2],tracks[i][3]]));
-const classes=['Gran turismo','Superdeportivo','Hiperdeportivo','Competición','Compacto','Muscle car','Prototipo','Derrapes','Todoterreno','Buggy','Eléctrico','Monoplaza','Rally raid 4×4','Buggy de raid','Fórmula · velocidad','Fórmula · agarre'];
+const classes=['Gran turismo','Superdeportivo','Hiperdeportivo','Competición','Compacto','Muscle car','Prototipo','Derrapes','Todoterreno','Buggy','Eléctrico','Monoplaza','Rally raid 4×4','Buggy de raid','Fórmula · velocidad','Fórmula · agarre','Ford · Sainz 2025','Audi · Sainz 2024','Toyota · Alonso 2020','Kart de competición'];
 const paints=[['Turquesa',0x00eaca],['Naranja',0xff5837],['Oro',0xffc224],['Violeta',0xa77aff],['Azul',0x429fff],['Rosa',0xff5192]];
 const labels={speed:'Velocidad',accel:'Aceleración',grip:'Agarre',drift:'Derrape',nitro:'Nitro',strength:'Resistencia',jump:'Salto'};
 const $=id=>document.getElementById(id);

@@ -20,9 +20,15 @@ const assert=require('node:assert/strict');
   await ctx.setOffline(true);
   for(const [series,model] of [['raid',12],['formula',15]]){
     await p.tap('#'+series);await p.tap('#vehicle'+model);await p.tap('#prepare');await p.tap('#goAuto');
+    assert.ok(await p.isHidden('[data-key=nitro]'));
+    if(series==='formula'){
+      await p.waitForSelector('#objective:text("Vuelta 2/2")',{timeout:95000});
+      assert.equal(await p.locator('#advance').count(),0);
+    }
     await p.waitForSelector('#advance',{timeout:125000});
     const board=await p.innerText('#activities');console.log(series,board);
     assert.ok(board.includes('puntos')&&board.includes('Copa:'));
+    if(series==='formula')assert.match(board,/Vuelta 1:.*Vuelta 2:.*Mejor vuelta:/s);
     await p.close();p=await open();
     await p.tap('#'+series);await p.tap('#continueCup');await p.tap('#goAuto');
     await p.waitForSelector('#objective:text("2/3")');await p.tap('#home');

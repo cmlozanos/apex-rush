@@ -2,7 +2,41 @@ import * as T from './three.module.js';
 
 // Integrate curvature once; lateral offsets follow the local road normal.
 const spine=[],leadIn=40;
+let lap=0;
+function wrap(d,length){
+  const r=d%length;
+  return r<0?(r+length)%length:r;
+}
+// Opposite half-laps have opposite tangents. Normalize midpoint quadrature
+// to exactly half a turn, then reflect the samples about the lap centre.
+function closedSpine(length){
+  const half=length/2;
+  let angle=0,x=0,z=0;
+  for(let i=0;i<half;i++){
+    spine.push({angle});
+    angle+=Drive.curve(i+.5);
+  }
+  const scale=Math.PI/angle;
+  for(let i=0;i<half;i++){
+    const a=spine[i];
+    a.x=x;a.z=z;a.angle*=scale;
+    const heading=(a.angle+(i+1===half?Math.PI:spine[i+1].angle*scale))/2;
+    x+=Math.sin(heading);z-=Math.cos(heading);
+  }
+  for(let i=0;i<half;i++){
+    const a=spine[i];
+    spine.push({x:x-a.x,z:z-a.z,angle:a.angle+Math.PI});
+  }
+  spine.push({x:0,z:0,angle:2*Math.PI});
+}
 export function point(d,lateral=0,up=0,branch=0){
+  if(lap){
+    d=wrap(d,lap);
+    const i=Math.floor(d),f=d-i,a=spine[i],b=spine[i+1];
+    const angle=a.angle+(b.angle-a.angle)*f;
+    return new T.Vector3(a.x+(b.x-a.x)*f+lateral*Math.cos(angle),Drive.height(d)+up,
+      a.z+(b.z-a.z)*f+lateral*Math.sin(angle));
+  }
   d=Math.min(spine.length-1-leadIn,Math.max(-leadIn,d));
   const a=spine[Math.floor(d)+leadIn], delta=d-Math.floor(d);
   const dx=lateral+Drive.offset(d,branch),sn=Math.sin(a.angle),cs=Math.cos(a.angle);
@@ -21,23 +55,27 @@ const surfaces=[
 ];
 
 export function world(scene,index=0,drag=false,series){
-  const raid=series==='raid',formula=series==='formula';
-  const jumps=!drag&&!formula;
+  const raid=series==='raid',kart=series==='kart',closed=kart||series==='formula';
+  const jumps=!drag&&!closed&&!raid&&series!=='street';
   const {length,first,second,split,join}=Drive.course();
   const theme=index%surfaces.length,variant=Math.floor(index/surfaces.length);
-  const end=length+200,rampLength=30;
-  const offset=d=>!drag&&d>split&&d<join?Drive.offset(d,1):0;
+  const start=closed?0:-leadIn,end=closed?length:length+200,rampLength=30;
+  const offset=d=>!closed&&!drag&&d>split&&d<join?Drive.offset(d,1):0;
   const onRamp=(d,start)=>jumps&&d>=start&&d<start+rampLength;
   const bridgeStart=drag?90:first+80,galleryStart=second+300;
   spine.length=0;
-  let x=0,z=0,angle=0;
-  for(let d=-leadIn;d<=end+180;d++){
-    spine.push({x,z,angle});
-    angle+=Drive.curve(d+.5);
-    x+=Math.sin(angle);z-=Math.cos(angle);
+  lap=closed?length:0;
+  if(closed)closedSpine(length);
+  else{
+    let x=0,z=0,angle=0;
+    for(let d=start;d<=end+180;d++){
+      spine.push({x,z,angle});
+      angle+=Drive.curve(d+.5);
+      x+=Math.sin(angle);z-=Math.cos(angle);
+    }
   }
   const [road,kerb,rail,floor]=raid?[0xe0a763,0xef5728,0xffdc57,0xce884a]:
-    formula?[0x40434c,0xe53936,0xffffff,0x65a156]:surfaces[theme];
+    kart?[0x343849,0xffb91f,0x18ced1,0x72ac61]:closed?[0x40434c,0xe53936,0xffffff,0x65a156]:surfaces[theme];
   const shade=new T.Color(road).multiplyScalar(.91);
   const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
   // Keep the complete deck and silhouettes; batch optional detail independently.
@@ -78,7 +116,7 @@ export function world(scene,index=0,drag=false,series){
   }
   // Rigid landmarks: local coordinates across, up, forward along the tangent.
   function frame(d,x){
-    const o=point(d,x),a=spine[d+leadIn].angle,s=Math.sin(a),c=Math.cos(a);
+    const o=point(d,x),a=spine[d-start].angle,s=Math.sin(a),c=Math.cos(a);
     return (u,y,t=0)=>new T.Vector3(o.x+c*u+s*t,o.y+y,o.z+s*u-c*t);
   }
   // Stack faceted rings. A zero radius closes a peak or a flat cap.
@@ -172,6 +210,11 @@ export function world(scene,index=0,drag=false,series){
     arena:[0xedb670,0xe8af66,0xbe8547],dunas:[0xffd38a,0xf6c47a,0xd8994d],
     roca:[0xaf7350,0x9f6747,0x80533f],grava:[0xc99b78,0xc19573,0x90674d]
   };
+  // Compacted centre, second pass and wheel tracks; retain the natural shoulders.
+  const compacted={
+    arena:[0x99592f,0x92532d,0x673720],dunas:[0xb87537,0xae6d32,0x774225],
+    roca:[0x69443d,0x634038,0x40292a],grava:[0x836354,0x7a5c50,0x493534]
+  };
   function desertStage(d,side,band,at,size){
     const surface=Drive.surface(d+2.5,series,side*3);
     const [sand,,rut]=desert[surface];
@@ -185,13 +228,13 @@ export function world(scene,index=0,drag=false,series){
     }
     if(d%20===0){
       const p=at(7.4);
-      profile(p,4,[[-.3,.15],[.8,.13,0x412c2a,0x412c2a],[1.2,.16,rail,kerb],[1.45,0,kerb,kerb]]);
+      profile(p,4,[[-.3,.15],[1,.17,0x302836,0x302836],[1.6,.21,0xffffff,rail],[2,.21,kerb,kerb],[2,0,rail,rail]]);
     }
-    if(d>=0&&(d%(250+variant*25)===0||d===length)){
+    if(d>=0&&d<=length&&(d%(250+variant*25)===0||d===length)){
       const p=at(8.5);
       quad(p(-.09,-.3),p(.09,-.3),p(.09,6),p(-.09,6),0x382a32);
-      quad(p(0,6),p(side*2,5.7,1),p(side*1.6,1.7,1),p(0,1.1),kerb);
-      tri(p(0,5,-.08),p(side*1.7,4.4,.76),p(0,3.7,-.08),rail);
+      quad(p(0,6),p(side*2.4,6),p(side*2.4,1.1),p(0,1.1),0x152744);
+      tri(p(side*2,5.3,-.08),p(side*.25,3.6,-.08),p(side*2,1.9,-.08),rail);
     }
     if(surface==='roca'&&d%10===0){
       profile(at(Math.abs(Drive.rockX(d,side))||17),8,[[-3,2.5],[2+size*4,2.5,0x996047,0x704033],[4+size*4,0,0xd38c58,0xba7246]],size);
@@ -205,6 +248,26 @@ export function world(scene,index=0,drag=false,series){
         [[-.6,r],[r*.32,r*.8,rut,0x976048],[r*.6,0,0xeabd88,rut]],i);
     }
     target=base;
+  }
+  function kartPark(d,side,band,at){
+    // Low two-tone barriers, tyre stacks and pennants instead of pit buildings.
+    band(6.6,0,8.5,0,0x287b95);band(8.5,0,10.3,0,0x84bf51);
+    band(10.3,0,15,0,0xdac290);
+    band(15,0,15,.75,d%10?rail:kerb);band(15,.75,15.65,.75,0x242938);
+    band(15.65,.75,15.65,0,0x292e41);band(15.65,0,24,-1,0x72ac61);
+    band(24,-1,27,-20,0x427549);
+    if(d%20===0){
+      const p=at(16.6);
+      for(let i=0;i<3;i++){
+        const y=i*.4,color=i===1?kerb:0x252839;
+        profile(p,8,[[y-.08,.57],[y+.25,.57,color,color],[y+.32,.29,0x505369,0x363849]]);
+      }
+    }
+    if(d%60===0){
+      const p=at(18);
+      profile(p,4,[[-1,.09],[4,.09,0xffffff,0x8994ae]]);
+      tri(p(0,4),p(side*2,3.45),p(0,2.8),d%120?kerb:rail);
+    }
   }
   function circuit(d,side,band,at){
     const pits=side>0&&(d<180||d>=length-160);
@@ -266,7 +329,8 @@ export function world(scene,index=0,drag=false,series){
     const x=edge(0),wave=Math.sin(d*1.37+side*7+variant*2.1),size=.5+.5*wave;
     const at=u=>frame(d,side*(x+u));
     if(raid)return desertStage(d,side,band,at,size);
-    if(formula)return circuit(d,side,band,at);
+    if(kart)return kartPark(d,side,band,at);
+    if(closed)return circuit(d,side,band,at);
     const section=Math.floor(d/200)+variant;
     // Vertical fascia shares the exact outer boundary of the deck.
     band(6.6,0,6.6,-1.1,0x20243f);
@@ -418,6 +482,7 @@ export function world(scene,index=0,drag=false,series){
   // inner edges start at a common vertex before the first separated sample.
   const coarse=[0,5],fine=[0,2,5],metres=[0,1,2,3,4,5];
   function sections(d){
+    if(closed&&d===0)return metres;
     const separated=offset(d)>=6.6;
     if(onRamp(d,first)||onRamp(d,second)||separated!==(offset(d+5)>=6.6))return metres;
     const bend=Math.abs(Drive.curve(d+2.5));
@@ -447,11 +512,10 @@ export function world(scene,index=0,drag=false,series){
     }
   }
   function deck(d,side,cuts){
-    const soil=raid?desert[Drive.surface(d+2.5,series,side*3)]:null;
+    const soil=raid?compacted[Drive.surface(d+2.5,series,side*3)]:null;
     const asphalt=raid?soil[d%10?1:0]:d%10?shade:road;
     const stripe=d%10?kerb:0xfff8ee;
-    const piano=formula&&Drive.surface(d+2.5,series,side*5)==='piano';
-    const line=piano?4.84:5.74,edge=piano?5:5.94;
+    const line=closed?4.84:raid?5.55:5.74,edge=closed?5:5.94;
     const foot=side===1?first:second;
     const jump=onRamp(d,foot);
     const dash=d%15===0;
@@ -462,6 +526,17 @@ export function world(scene,index=0,drag=false,series){
       const q=(u,y=0)=>point(next,side*(b+u),y);
       const strip=(l,r,color)=>quad(p(l),p(r),q(r),q(l),color);
       const wall=(u,y,h,color)=>quad(p(u,y),p(u,h),q(u,h),q(u,y),color);
+      if(closed){
+        // One shared start/finish line, tessellated into the deck, not a decal.
+        if(t<2){
+          for(let i=0;i<5;i++){
+            const white=(i+t+(side>0?1:0))%2;
+            strip(i*line/5,(i+1)*line/5,white?0xffffff:0x111625);
+          }
+        }else strip(0,line,asphalt);
+        strip(line,edge,0xfffadd);strip(edge,6.6,stripe);
+        continue;
+      }
       const separate=Math.min(a,b)>=6.6;
       if(separate){
         strip(-6.6,-edge,raid?soil[1]:stripe);
@@ -497,29 +572,29 @@ export function world(scene,index=0,drag=false,series){
         if(jump){
           ramp(d,side,t,foot);strip(5.5,line,asphalt);
         }else{
-          strip(1.98,2.09,raid?soil[2]:dash&&!formula?0xe9ecf7:asphalt);
+          strip(1.98,2.09,raid?soil[2]:dash?0xe9ecf7:asphalt);
           if(raid){
             strip(2.09,3.75,asphalt);strip(3.75,3.86,soil[2]);strip(3.86,line,asphalt);
           }else strip(2.09,line,asphalt);
         }
       }
-      strip(line,edge,raid?soil[2]:0xfffadd);strip(edge,6.6,raid?soil[1]:stripe);
-      if(raid||formula)continue;
+      strip(line,edge,raid?0xffedac:0xfffadd);strip(edge,6.6,raid?soil[2]:stripe);
+      if(raid)continue;
       wall(6.6,0,.68,0x252c4a);wall(6.6,.68,.82,d%20?rail:0xf6faf7);
     }
-    if(!raid&&!formula&&d%30===0&&Math.sign(Drive.curve(d))===-side){
+    if(!raid&&!closed&&d%30===0&&Math.sign(Drive.curve(d))===-side){
       const sign=(u,y,t=0)=>point(d+t,side*(offset(d)+u),y);
       quad(sign(6.8,.75),sign(9,.75),sign(9,2.6),sign(6.8,2.6),0x162247);
       for(const y of [.9,2.45])quad(sign(8.9,y,-.08),sign(8.1,y,-.08),sign(6.9,1.7,-.08),sign(7.7,1.7,-.08),0xffee44);
     }
   }
-  let detailStart=-leadIn;
-  for(let d=-leadIn;d<end;d+=5){
+  let detailStart=start;
+  for(let d=start;d<end;d+=5){
     const cuts=sections(d);
     target=base;
     deck(d,-1,cuts);deck(d,1,cuts);
-    if(!raid&&!formula)landmark(d);
-    if(formula&&d===0)startGantry(d);
+    if(!raid&&!closed)landmark(d);
+    if(closed&&d===0)startGantry(d);
     else if(d===length||d===0){
       for(let i=-6;i<6;i++)for(let j=0;j<2;j++){
         quad(point(d,i,5+j),point(d,i+1,5+j),point(d,i+1,6+j),point(d,i,6+j),(i+j)%2?0xffffff:0x151c31);
@@ -530,18 +605,20 @@ export function world(scene,index=0,drag=false,series){
     if(d+5-detailStart===50||d+5===end){
       flush(detail,detailStart,d+5);detailStart=d+5;
     }
-    if((d+5+leadIn)%100===0||d+5===end)flush(base);
+    if((d+5-start)%100===0||d+5===end)flush(base);
   }
   if(floor!==undefined){
     const plane=new T.Mesh(new T.PlaneGeometry(end+1600,end+1600),new T.MeshBasicMaterial({color:floor}));
-    plane.rotation.x=-Math.PI/2;plane.position.set(0,-16,-length/2);scene.add(plane);
+    plane.rotation.x=-Math.PI/2;plane.position.set(0,-16,closed?0:-length/2);scene.add(plane);
   }
   // Distances are longitudinal metres. No geometry or buffer updates during play.
   return function update(d,level){
     const reach=110+level*65;
+    if(closed)d=wrap(d,length);
     for(let i=0;i<chunks.length;i++){
       const chunk=chunks[i];
-      chunk.mesh.visible=chunk.start<=d+reach&&chunk.end>=d-45;
+      chunk.mesh.visible=(chunk.start<=d+reach&&chunk.end>=d-45)||
+        (closed&&(chunk.start+length<=d+reach||chunk.end-length>=d-45));
     }
   };
 }

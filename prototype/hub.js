@@ -7,7 +7,7 @@ const money=n=>`${n} monedas`;
 const medals=['—','Bronce','Plata','Oro'];
 const rating=n=>'★'.repeat(n)+'☆'.repeat(3-n);
 const label=e=>e.level?`Fase ${e.level}`:e.lesson?licenses[e.lesson-1]:events[e.kind]||'Carrera rápida';
-const descriptions={classic:'Dos vueltas · gana por posición',sprint:'Una meta, cinco rivales',time:'Corre contra tu mejor tiempo',drift:'Encadena derrapes para multiplicar',speed:'Tres radares y velocidad punta',stunts:'Busca rampas y aterriza',elimination:'El último sale cada 8 segundos',duel:'Tú contra un campeón',drag:'Recta · sube marchas en manual',draft:'Ponte a la estela de otro coche',cup:'Tres carreras por puntos',free:'Sin rivales ni límite de tiempo',raid:'Tres etapas · arena, dunas, roca y grava',formula:'Tres grandes premios · asfalto y pianos'};
+const descriptions={classic:'Dos vueltas · gana por posición',sprint:'Una meta, cinco rivales',time:'Corre contra tu mejor tiempo',drift:'Encadena derrapes para multiplicar',speed:'Tres radares y velocidad punta',stunts:'Busca rampas y aterriza',elimination:'El último sale cada 8 segundos',duel:'Tú contra un campeón',drag:'Recta · sube marchas en manual',draft:'Ponte a la estela de otro coche',cup:'Tres carreras por puntos',free:'Sin rivales ni límite de tiempo',raid:'Tres etapas · arena, dunas, roca y grava',formula:'Tres grandes premios · dos vueltas por circuito',kart:'Kart Chispa · dos vueltas',street:'Ciudad · rebufo y nitro',dunes:'Cinco coches · exploración libre'};
 export function hub(selection,preview,launch,home){
   let storage;
   try{storage=window.localStorage;}catch{}
@@ -48,9 +48,13 @@ export function hub(selection,preview,launch,home){
     licenses.forEach((name,i)=>add(`${i+1} · ${name}`,medals[data.medals[i+1]||0],()=>brief(school(i+1)),'lesson'+(i+1)));
   }
   function modes(){
-    page('Pruebas','Elige un reto en '+tracks[selection.track][0]);
-    for(const kind of Object.keys(events))add(events[kind],descriptions[kind],()=>{
+    page('Pruebas','Elige cómo quieres conducir');
+    const featured=['dunes','kart','street'];
+    for(const kind of [...featured,...Object.keys(events).filter(k=>!featured.includes(k))])add(events[kind],descriptions[kind],()=>{
       if(['cup','raid','formula'].includes(kind))series(kind);
+      else if(kind==='dunes')pickVehicle({kind,series:kind,track:2});
+      else if(kind==='kart'){choose(19);brief({kind,series:kind,track:selection.track});}
+      else if(kind==='street')brief({kind,series:'street',track:1+8*Math.floor(selection.track/8)});
       else brief({kind,track:selection.track});
     },'event-'+kind);
   }
@@ -68,15 +72,20 @@ export function hub(selection,preview,launch,home){
     }
     const event=heat(kind,selection.track,0);active=event;
     if(kind==='cup'){brief(event);return;}
-    const first=kind==='raid'?12:14;
+    pickVehicle(event);
+  }
+  function pickVehicle(event){
+    active=event;
+    const kind=event.kind;
+    const models=kind==='formula'?[14,15]:[12,13,16,17,18];
     function pick(model){
       choose(model);selection.track=event.track;
       page(events[kind],descriptions[kind],home,true);
-      for(let i=first;i<first+2;i++)add(Drive.cars[i].name,
-        ['4×4 · tracción','Buggy · propulsión','Velocidad punta','Carga en curva'][i-12],()=>pick(i),'vehicle'+i,model===i);
+      for(const i of models)add(Drive.cars[i].name,
+        ['4×4 · tracción','Buggy · propulsión','Velocidad punta','Carga en curva','Ford · Sainz 2025','Audi · Sainz 2024','Toyota · Alonso 2020'][i-12],()=>pick(i),'vehicle'+i,model===i);
       add('Preparar salida','',()=>brief(event),'prepare');
     }
-    pick(selection.model===first+1?first+1:first);
+    pick(models.includes(selection.model)?selection.model:models[0]);
   }
   function choose(model){
     if(selection.model!==model){selection.model=model;selection.paint=Drive.cars[model].color;}
@@ -85,11 +94,11 @@ export function hub(selection,preview,launch,home){
     const {level,lesson,kind,round,track}=event;
     selection.track=track;active=event;
     const setup=options(event,selection.help,data,selection.model);
-    const back=level?()=>career(event.season):lesson?lessons:event.series?()=>series(kind):modes;
+    const back=level?()=>career(event.season):lesson?lessons:kind==='dunes'?()=>pickVehicle(event):event.round!==undefined?()=>series(kind):modes;
     page(label(event),'',back,true);
     const {goal}=challenge(event,setup);
     const coaching={brake:'Gas o automático, luego frena.',draft:'Desliza a la izquierda al salir.',stunts:'Derecha en la primera rampa, izquierda en la segunda.',drift:'Frena al girar.',speed:'Sube el turbo en marcha.',boost:'Desliza la palanca hacia arriba.',duel:'Guarda el turbo para la mitad.',drag:'En manual pulsa + al ver ¡Sube!'};
-    $('intro').textContent=`${tracks[track][0]} · ${Drive.cars[selection.model].name}${round!==undefined?` · ${round+1}/3`:''}`;
+    $('intro').textContent=`${kind==='dunes'?'Desierto':tracks[track][0]} · ${Drive.cars[selection.model].name}${round!==undefined?` · ${round+1}/3`:''}`;
     const info=document.createElement('p');info.className='goal';info.textContent=goal;list.append(info);
     const tip=document.createElement('p');tip.textContent=(coaching[kind]||'')+(setup.ease?` Ayuda extra ${setup.ease}`:'');list.append(tip);
     for(const help of [true,false]){
@@ -123,7 +132,7 @@ export function hub(selection,preview,launch,home){
   function results(r,s){
     const e=r.event,grade=stars(r,s),key=record(e,s),wasBest=data.records[key];
     let next,trophy,extra='',table='';
-    if(e.series){
+    if(e.round!==undefined){
       const scores=standing(s,data.cups[e.series]?.scores||Array(6).fill(0));
       const place=1+scores.filter(v=>v>scores[0]).length;
       table=[s,...s.rivals].map((car,i)=>({name:car.name||'Tú',points:scores[i]}))
@@ -150,14 +159,14 @@ export function hub(selection,preview,launch,home){
       `${label(e)} · ${s.time.toFixed(2)} s · ${s.rivals.length?s.rank+'º · ':''}${rating(grade)}`,home,true);
     const stats=document.createElement('p');stats.className='goal';
     stats.textContent=grade?`+${money(prize.coins)} · +${prize.xp} XP`:`Objetivo: ${r.goal}`;list.append(stats);
-    const detail=document.createElement('p');detail.textContent=[extra,trophy,`${Math.round(r.top)} km/h`,`${r.passes} adelantamientos`,`${r.jumps} saltos`,r.radars.length?'Radares: '+r.radars.join(' / ')+' km/h':'',r.sectorTimes.length?'Sectores: '+r.sectorTimes.map(t=>t.toFixed(2)).join(' / ')+' s':'',e.kind==='raid'?r.gates+' balizas':'',e.kind==='drift'?Math.floor(r.drift)+' puntos':'',e.kind==='draft'?r.draft.toFixed(2)+' s de rebufo':''].filter(Boolean).join(' · ');list.append(detail);
+    const detail=document.createElement('p');detail.textContent=[extra,trophy,`${Math.round(r.top)} km/h`,`${r.passes} adelantamientos`,`${r.jumps} saltos`,r.radars.length?'Radares: '+r.radars.join(' / ')+' km/h':'',...r.lapTimes.map((t,i)=>`Vuelta ${i+1}: ${t.toFixed(2)} s · Sectores: ${r.sectorTimes.slice(3*i,3*i+3).map(v=>v.toFixed(2)).join(' / ')}`),r.lapTimes.length?`Mejor vuelta: ${Math.min(...r.lapTimes).toFixed(2)} s`:'',e.kind==='raid'?r.gates+' balizas':'',e.kind==='drift'?Math.floor(r.drift)+' puntos':'',e.kind==='draft'?r.draft.toFixed(2)+' s de rebufo':''].filter(Boolean).join(' · ');list.append(detail);
     if(next)add('Siguiente ▸',label(next),()=>{panel.hidden=true;selection.track=next.track;launch(s.assisted,next);},'advance',true);
-    if(!e.series)add('Repetir','',()=>{panel.hidden=true;launch(s.assisted,e);},'retry');
-    if(e.series){
+    if(e.round===undefined)add('Repetir','',()=>{panel.hidden=true;launch(s.assisted,e);},'retry');
+    if(e.round!==undefined){
       const scores=document.createElement('p');scores.textContent='Copa: '+table;list.append(scores);
     }
   }
-  function record(e,s){return `${label(e)} · ${tracks[e.track][0]} · ${Drive.cars[s.model].name} · ${s.assisted?'Auto':'Manual'}`;}
+  function record(e,s){return `${label(e)}${e.kind==='formula'?' · 2 vueltas':''} · ${tracks[e.track][0]} · ${Drive.cars[s.model].name} · ${s.assisted?'Auto':'Manual'}`;}
   function ghost(e,s){
     if(e.kind!=='time')return null;
     try{

@@ -218,7 +218,7 @@ function win(assisted, model) {
 }
 
 const names = ['Brisa GT', 'Fuego RS', 'Rayo X', 'Tornado', 'Avispa', 'Pantera',
-  'Tiburón', 'Dragón', 'Titán', 'Volcán', 'Fantasma', 'Cometa', 'Duna Norte', 'Zarpa', 'Vórtice', 'Cénit'];
+  'Tiburón', 'Dragón', 'Titán', 'Volcán', 'Fantasma', 'Cometa', 'Duna Norte', 'Zarpa', 'Vórtice', 'Cénit', 'Raptor T1+', 'RS Q e-tron E2', 'Hilux', 'Kart Chispa'];
 assert.deepEqual(Drive.cars.map(c => c.name), names);
 assert.equal(Drive.create(true).model, 0);
 for (const car of Drive.cars) {
@@ -231,7 +231,7 @@ for (const bad of [-1, 1.5, NaN, Infinity, '2', null]) {
   assert.throws(() => Drive.setTrack(bad), RangeError);
   assert.throws(() => Drive.create(false, bad), RangeError);
 }
-assert.throws(() => Drive.create(false, 16), RangeError);
+assert.throws(() => Drive.create(false, 20), RangeError);
 assert.throws(() => Drive.setTrack(24), RangeError);
 assert.equal(Drive.curve(0), -0.7 * (Math.PI / 400));
 
@@ -540,8 +540,8 @@ for (let index = 0; index < 24; index++) {
   Drive.setTrack(index);
   const route = Drive.course();
   const { length, first, second, split, join } = route;
-  if (index < 8) assert.deepEqual(route, { length: 2400, first: 400, second: 1550, split: 800, join: 1200 });
-  assert.ok(Object.values(route).every(n => Number.isInteger(n) && n % 5 === 0));
+  if (index < 8) assert.deepEqual(route, { length: 2400, laps: 1, first: 400, second: 1550, split: 800, join: 1200 });
+  assert.ok([length, first, second, split, join].every(n => Number.isInteger(n) && n % 5 === 0));
   assert.ok(first > 0 && first + 30 < split && join < second && second + 30 < length);
   assert.equal(join - split, 400);
   courses.add(JSON.stringify(route));
@@ -703,7 +703,7 @@ for (let model = 0; model < 12; model++) {
 for (const index of [2, 10, 18, 1, 9, 17]) {
   const raid = index % 8 === 2;
   const series = raid ? 'raid' : 'formula';
-  const models = raid ? [12, 13] : [14, 15];
+  const models = raid ? [12, 13, 16, 17, 18] : [14, 15];
   Drive.setTrack(index);
   const baseHeight = Drive.height(350);
   Drive.setTrack(index, false, series);
@@ -719,7 +719,7 @@ for (const index of [2, 10, 18, 1, 9, 17]) {
     for (const x of [-5.5, 5.5]) assert.equal(Drive.surface(200, series, x), 'piano');
   }
   for (const [foot, side] of [[first, 1], [second, -1]]) {
-    assert.equal(Drive.ramp(foot + 30, side * 3) > 0, raid);
+    assert.equal(Drive.ramp(foot + 30, side * 3) > 0, false);
     const s = rolling(foot - 2, side * 3);
     Object.assign(s.rivals[0], { d: foot + 31, x: s.x, v: 48 });
     ticks(s, 1);
@@ -732,7 +732,7 @@ for (const index of [2, 10, 18, 1, 9, 17]) {
       ticks(s, 1, { gas: true, steer: Math.max(-1, Math.min(1, -s.x * 0.4 - s.yaw)) });
       if (!raid) assert.ok(!s.air && !s.rivals.some(r => r.air));
     }
-    assert.ok(s.finished && s.d === length && s.rank >= 1 && s.rank <= 6);
+    assert.ok(s.finished && s.d === length * Drive.course().laps && s.rank >= 1 && s.rank <= 6);
   }
 }
 function terrainRun(model, d, v, input, frames, x = 0, suspension = 0) {
@@ -761,4 +761,4 @@ for (const model of [14, 15]) {
 }
 assert.ok(terrainRun(14, 100, 65, throttle, 60).v > terrainRun(15, 100, 65, throttle, 60).v);
 Drive.setTrack(0);
-console.log('Raid and formula: 24 finishes, surface and handling checks passed');
+console.log('Raid and formula: 42 finishes, surface and handling checks passed');

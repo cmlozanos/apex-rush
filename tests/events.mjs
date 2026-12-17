@@ -38,8 +38,9 @@ for(let n=1;n<=100;n++){
 console.log('unsolved:',fail);assert.equal(fail.length,0);assert.equal(store.data.next,101);
 for(let i=1;i<=6;i++)assert.ok(simulate(school(i)).grade,i+' licence');
 for(const kind of Object.keys(events)){
-  const model=kind==='raid'?12:kind==='formula'?14:0;
-  const {r,s,grade}=simulate({kind,track:0},model);
+  if(kind==='dunes')continue; // Free-roam has a separate 2D position integrator.
+  const model=kind==='raid'?12:kind==='formula'?14:kind==='kart'?19:0;
+  const {r,s,grade}=simulate({kind,track:0,series:['raid','formula','kart','street'].includes(kind)?kind:''},model);
   if(kind==='free')assert.equal(grade,0);else assert.ok(grade,kind);
   if(kind==='classic')assert.equal(r.lap,3);
   if(kind==='speed')assert.equal(r.radars.length,3);
@@ -55,7 +56,7 @@ for(const series of ['raid','formula','cup']){
 }
 const hard=mission(100);
 assert.ok(options(hard,true,{fails:{100:6},tuning:{}},0).difficulty<options(hard,true,store.data,0).difficulty);
-console.log('100 stages with reload, 6 licences, 14 event types, 3 cups and assistance OK');
+console.log('100 stages with reload, 6 licences, 16 track events, 3 cups and assistance OK');
 const final=mission(100);
 Drive.setTrack(final.track);
 const duel=Drive.create(true,0,{count:1});

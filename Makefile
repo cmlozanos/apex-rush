@@ -22,6 +22,8 @@ check-3d:
 	python3 tools/bundle.py
 	node tests/physics.cjs
 	node tests/offroad.cjs
+	node --experimental-default-type=module tests/disciplines.mjs
+	node --experimental-default-type=module tests/dunes.mjs
 	node --experimental-default-type=module tests/events.mjs
 	node --experimental-default-type=module tests/progress.mjs
 	node --experimental-default-type=module tests/geometry.mjs
@@ -35,6 +37,7 @@ browser-3d:
 
 .PHONY: cups tablets
 cups:
+	node tests/disciplines.cjs
 	node tests/offroad-browser.cjs
 	node tests/cups.cjs
 

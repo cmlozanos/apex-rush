@@ -21,7 +21,7 @@ function inspect(root,label){
     }
   });
 }
-for(let m=0;m<16;m++){
+for(let m=0;m<20;m++){
   let previous=0;
   for(let level=-1;level<=3;level++){
     const body=car(T,Drive.cars[m].color,m,level);
@@ -35,14 +35,20 @@ for(let m=0;m<16;m++){
     assert.ok(pose.bank<0&&Math.abs(Math.tan(pose.pitch)-(Drive.height(1565+axle)-Drive.height(1565-axle))/(2*axle)-Drive.ramp(1580,-3)/30)<.002);
   }
 }
-console.log('80 vehicle meshes',triangles);
-for(let n=0;n<30;n++){
-  const series=n<24?'':n<27?'raid':'formula';
+console.log('100 vehicle meshes',triangles);
+for(let n=0;n<33;n++){
+  const series=n<24?'':n<27?'raid':n<30?'formula':'kart';
   const i=n<24?n:(series==='raid'?2:1)+(n%3)*8;
   Drive.setTrack(i,false,series);
   const {length,split,join}=Drive.course();
   const root=new T.Group(),update=world(root,i,false,series);
   inspect(root,'track '+i);
+  if(Drive.course().laps>1){
+    for(const x of [-14,0,14])for(const d of [-10,-.01,0,.01,9,55]){
+      assert.ok(point(d,x).distanceTo(point(d+length,x))<1e-6);
+    }
+    assert.ok(point(length-.01).distanceTo(point(0))<.02);
+  }
   // Check for missing asphalt and overhead intrusions through both branches.
   const ray=new T.Raycaster();ray.far=4;
   if(series==='raid')for(const side of [-1,1]){
@@ -55,7 +61,7 @@ for(let n=0;n<30;n++){
     ray.far=4;
   }
   // Avoid the raid rock belt (centres 13–21 m); probe dirt and both far edges.
-  const probes=series==='raid'?[-29,-9.5,-3,0,3,9.5,29]:series==='formula'?[-14,-9,-3,0,3,9,14]:[-3,0,3];
+  const probes=series==='raid'?[-29,-9.5,-3,0,3,9.5,29]:Drive.course().laps>1?[-14,-9,-3,0,3,9,14]:[-3,0,3];
   for(let d=0;d<length;d+=7){
     for(const branch of d>=split&&d<join?[-1,1]:[0])for(const x of probes){
       const origin=point(d+.35,x,3+Drive.ramp(d+.35,x),branch);
@@ -81,4 +87,4 @@ for(let i=0;i<120;i++)q.frame(16);
 assert.equal(q.level,1);q.select('3');
 for(let i=0;i<120;i++)q.frame(60);
 assert.equal(q.level,3);
-console.log('24 tracks + 6 special stages, total triangles checked:',triangles);
+console.log('24 tracks + 9 special stages, total triangles checked:',triangles);

@@ -22,7 +22,7 @@ const pace = (series,model,x,d=100,yaw=0) => {
   return D.handling(s);
 };
 assert.deepEqual([0,5.8,7.55,9.4,12].map(x=>pace('formula',14,x).pace),[1,.95,.9,.55,.3]);
-assert.deepEqual([14,0,12,13].map(m=>pace('raid',m,12,100).pace),[.2,.4,.95,1]);
+assert.deepEqual([14,0,12,13].map(m=>pace('raid',m,12,100).pace),[.2,.4,.89,.89]);
 assert.deepEqual([14,0,12,13].map(m=>pace('formula',m,12).pace),[.3,.55,.95,.98]);
 const one = pace('formula',14,7.5,100,.25), two = pace('formula',14,8.5);
 assert.ok(one.pace < .9 && one.pace > two.pace && one.pull > 0);
@@ -36,7 +36,7 @@ assert.ok(gravel.v < 50 && sand.v > 55 && !gravel.crash && !sand.crash);
 console.log('After 1 s from 60 m/s: F1 gravel',gravel.v,'4x4 sand',sand.v);
 const turbo = run('formula',14,12,0);
 D.step(turbo,{gas:true,nitro:true},1/60);
-assert.ok(turbo.boost && turbo.v < 60 && turbo.v > 59);
+assert.ok(!turbo.boost && turbo.v < 60 && turbo.v > 59);
 const jump = run('raid',13,15,0,0,false,300,80);
 let peak=0;
 while(jump.d<590){
@@ -52,7 +52,7 @@ for (const kind of ['raid','formula']) {
   const ai = D.create(true,s.model,{count:1});
   const r = ai.rivals[0];Object.assign(r,{d:100,x:12,v:60});
   const before = D.handling(r);
-  assert.equal(before.pace,kind==='raid'?1:.3);
+  assert.equal(before.pace,kind==='raid'?.89:.3);
   D.step(ai,{},1/60);
   assert.ok(r.x>11 && r.v<60 && r.v>59);
   assert.equal(D.offset(D.course().split+200,1),0);

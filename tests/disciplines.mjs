@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import {options,createRun,monitor,heat,standing} from '../prototype/events.js';
+globalThis.window=globalThis;
+await import('../prototype/physics.js');
+for(const [series,model] of [['formula',14],['kart',19],['raid',16]]){
+  for(const help of [true,false]){
+    const e=series==='kart'?{kind:'kart',series,track:0}:heat(series,0,0);
+    Drive.setTrack(e.track,false,series);
+    const setup=options(e,help,{tuning:{}},model),s=Drive.create(help,model,setup);
+    const run=createRun(e,setup,s),L=run.length;
+    let crossed=false;
+    for(let i=0;i<12000&&!s.finished;i++){
+      const input={gas:true,nitro:i%10===0,steer:Math.max(-1,Math.min(1,-s.x*.45-s.yaw))};
+      Drive.step(s,input,1/60);monitor(run,s,input,1/60);
+      assert.ok(!s.boost&&!s.nitro&&s.rivals.every(r=>!r.boost&&!r.nitro),series+' has arcade boost');
+      if(!crossed&&s.d>=L){
+        crossed=true;
+        if(series!=='raid')assert.ok(!s.finished&&run.lap===2&&run.lapTimes.length===1);
+      }
+    }
+    assert.ok(crossed&&s.finished);
+    if(series!=='raid'){
+      assert.equal(run.lapTimes.length,2);
+      assert.equal(run.sectorTimes.length,6);
+      assert.ok(Math.abs(run.lapTimes.reduce((a,b)=>a+b)-s.time)<.001);
+      assert.equal(s.d,2*L);
+      assert.equal(standing(s,Array(6).fill(0))[0],[10,7,5,3,2,1][s.rank-1]);
+    }else assert.equal(s.d,L);
+    console.log(series,help,s.time.toFixed(2),s.rank);
+  }
+}
+// Position wraps only for physical proximity, never for classification.
+Drive.setTrack(1,false,'formula');
+const L=Drive.course().length;
+assert.equal(Drive.gapTo({d:L-2},{d:3}),5);
+assert.ok(Drive.aheadOf({d:L-2},{d:3}));
+assert.ok(Drive.aheadOf({d:2*L,finishTime:75.001},{d:2*L,finishTime:75.009}));
+const race=Drive.create(false,14,{count:0}),run=createRun(heat('formula',0,0),{ease:0},race);
+for(const d of [L/3,2*L/3,L+1,L-2,L+2]){
+  race.time+=10;race.d=d;monitor(run,race,{},1/60);
+}
+assert.equal(run.lapTimes.length,1);assert.equal(run.sectorTimes.length,3);
+Drive.setTrack(2,false,'raid');
+for(const model of [12,13,16,17,18]){
+  const s=Drive.create(false,model,{count:0});
+  for(const d of [100,350,650,950]){
+    Object.assign(s,{d,x:0});const fast=Drive.handling(s);
+    for(const x of [8,12,26]){
+      s.x=x;const slow=Drive.handling(s);
+      assert.ok(fast.pace>slow.pace);
+      assert.ok((50+fast.speed)*fast.pace>(50+slow.speed)*slow.pace);
+    }
+  }
+}
+function hit(x,gap,v){
+  const s=Drive.create(false,16,{count:1});Object.assign(s,{d:200,v});
+  Object.assign(s.rivals[0],{d:200+gap,v:10,x});
+  Drive.step(s,{gas:true},1/60);return s;
+}
+assert.ok(hit(0,4,50).crash>0);
+assert.ok(!hit(1.95,4,50).crash);
+assert.ok(hit(0,6,750).crash>0); // synthetic tunnelling stress, not a race speed
+Drive.setTrack(1,false,'street');
+const urban=Drive.create(true,0,{count:0});Drive.step(urban,{nitro:true},1/60);
+assert.ok(urban.boost&&urban.nitro<1&&Drive.ramp(420,3)===0);
+console.log('Seam, reverse, photo finish, 5 raid profiles, swept collision and street OK');

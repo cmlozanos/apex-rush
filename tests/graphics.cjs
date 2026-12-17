@@ -26,11 +26,11 @@ const assert=require('node:assert/strict');
     await adults();await snap('settings');await p.tap('#close');
     await p.tap('#garage');
     const pictures=new Set();
-    for(let i=0;i<16;i++){
+    for(let i=0;i<20;i++){
       pictures.add(require('crypto').createHash('sha256').update(await p.locator('#view').screenshot()).digest('hex'));
       await snap('model'+i);await p.tap('#next');
     }
-    assert.equal(pictures.size,16);await p.tap('#select');await p.tap('#tracks');
+    assert.equal(pictures.size,20);await p.tap('#select');await p.tap('#tracks');
     for(let i=0;i<24;i++){await snap('world'+i);await p.tap('#next');}
     await p.tap('#select');
     await p.setViewportSize({width:1600,height:1000});

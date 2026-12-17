@@ -1,3 +1,4 @@
+import {dunes} from './dunes.js';
 import {hub} from './hub.js';
 import {options,createRun,monitor,hud} from './events.js';
 import {updates} from './updates.js';
@@ -41,7 +42,7 @@ function init(){
   }));
   const render=edges(T,renderer);
   const drawWake=wake(scene);
-  let drawSand;
+  let drawSand,explore;
   let scenery,layoutKey,session,ghost,ghostMesh,shift=false;
   const app=hub(selection,preview,start,home);
   const sessionId=crypto.getRandomValues(new Uint32Array(3)).join('-');
@@ -57,7 +58,11 @@ function init(){
     materials.forEach(mat=>mat.dispose());group.clear();
   }
   function loadTrack(event={}){
-    const drag=event.kind==='drag',series=event.series||'';
+    if(explore){
+      clear(trackGroup);explore=null;layoutKey=null;
+      camera.far=330;camera.near=.2;
+    }
+    const drag=event.kind==='drag',series=event.kind==='dunes'?'raid':event.series||'';
     const key=selection.track+':'+drag+':'+series;
     if(layoutKey===key)return;
     layoutKey=key;
@@ -114,6 +119,15 @@ function init(){
     sky.material.uniforms.dark.value=dark?1:0;
     scene.fog.color.setHex(dark?0x8c4a87:tracks[selection.track][2]);
     const level=adaptive.level;
+    if(explore){
+      explore.draw(camera,level,motion);
+      sky.position.copy(camera.position);
+      render(scene,camera,level);
+      const car=explore.state;
+      $('speed').textContent=Math.round(Math.abs(car.v)*3.6)+' km/h';
+      $('cue').textContent=car.rollover?'¡Vuelco!':car.air>.25?'¡Salto!':'';
+      return;
+    }
     sky.material.uniforms.offscreen.value=level>=2;
     scenery(s.d,level);
     drawWake(s,level,motion&&mode==='race');
@@ -128,9 +142,9 @@ function init(){
       }
     }
     fleet.forEach((entry,i)=>{
-      const r=i?s.rivals[i-1]:s, distance=r.d-s.d;
+      const r=i?s.rivals[i-1]:s, distance=Drive.gapTo(s,r);
       const {shadow}=entry;
-      if(r.out||distance<=-14||distance>=260){
+      if(r.out||r.done||distance<=-14||distance>=260){
         shadow.visible=false;if(entry.body)entry.body.visible=false;return;
       }
       const body=vehicle(entry,i?detail(distance,level,entry.level):level,!i);
@@ -179,7 +193,7 @@ function init(){
     for(const [id,value] of [['rank',rank],['speed',Math.round(s.v*3.6)+' km/h'],['cue',cue],['objective',objective]]){
       if($(id).textContent!==value)$(id).textContent=value;
     }
-    $('route').firstElementChild.style.transform=`scaleX(${s.d/Drive.course().length})`;
+    $('route').firstElementChild.style.transform=`scaleX(${(s.d%Drive.course().length)/Drive.course().length})`;
     const percent=Math.round(s.nitro*100);
     $('pad').style.setProperty('--tank',Math.min(100,percent)+'%');
     const reserve=$('reserve');
@@ -190,8 +204,14 @@ function init(){
   function trackCue(s){
     const {first,second,split,length}=Drive.course();
     if(session?.event.kind==='free')return '';
-    if(s.d>length-140)return '¡Meta!';
-    if(s.drag||s.series==='formula')return '';
+    if(s.d>length*Drive.course().laps-140)return '¡Meta!';
+    if(Drive.course().laps>1){
+      if(s.d<length&&s.d>length-100)return 'Última vuelta ▸';
+      if(session.lapTimes.length&&s.d<length+150)return `Vuelta 1 · ${session.lapTimes[0].toFixed(2)} s`;
+      return '';
+    }
+    if(s.drag||s.series==='raid')return '';
+    if(s.series==='street')return s.d>split-150&&s.d<split?'Elige tu trazada':'';
     const wide=lateralLimit(s)>0;
     if(!wide&&s.d>split-150&&s.d<split)return '◀ Desvío · Vía rápida ▶';
     if(!wide&&s.branch&&s.d<split+70)return s.branch<0?'Desvío':'Vía rápida';
@@ -215,6 +235,7 @@ function init(){
     last=now;
     while(credit>=1/60&&!state.finished){
       const input=cockpit.sample();
+      if(explore){explore.step(input,1/60);credit-=1/60;continue;}
       if(state.assisted&&lateralLimit(state)){
         if(input.left||input.right)aim=null;
         else if(aim){
@@ -251,6 +272,16 @@ function init(){
     $('summary').textContent=next==='finish'?`¡Meta! ${state.rank}º · ${state.time.toFixed(2)} s · +10 ★`:next==='pause'?'Pausa':selection.help?'Acelera y gira solo':'Pisa Gas y gira el volante';
     if(next==='race'){
       cockpit.mode(state.assisted);
+      $('pad').classList.toggle('sport',!state.arcade);
+      $('pad').classList.toggle('explore',!!explore);
+      $('pad').querySelector('[data-key=nitro]').hidden=!state.arcade;
+      $('route').hidden=!!explore;
+      $('recover').hidden=!explore;
+      if(explore){
+        $('wheel').hidden=false;
+        $('rank').textContent='';$('objective').textContent='Dunas · Libre';
+        $('reserve').hidden=$('draft').hidden=true;
+      }
       canvas.focus();
     }else display(selection,mode);
     sync();draw();
@@ -274,8 +305,17 @@ function init(){
     const setup=options(event,help,app.store.data,selection.model);
     state=Drive.create(help,selection.model,setup);
     session=createRun(event,setup,state);session.id=sessionId+'-'+(++run);
-    ghost=app.ghost(event,state);mode='race';vehicles();show('race');
+    ghost=app.ghost(event,state);mode='race';vehicles();
+    if(event.kind==='dunes'){
+      clear(trackGroup);clear(vehicleGroup);
+      drawWake(state,0,false);
+      if(drawSand)drawSand(state,null,0,0,false,false,0);
+      canvas.setAttribute('aria-label','Dunas en 3D');document.title='Apex Rush 3D · Dunas';
+      explore=dunes(trackGroup,state.model,selection.paint,app.store.data.style[state.model]||{},help);
+    }
+    show('race');
   }
+  $('recover').onclick=()=>{if(running()&&explore)explore.reset();};
   $('shift').onclick=()=>{if(running())shift=true;};
   window.addEventListener('keydown',e=>{if(running()&&e.code==='KeyE'&&!e.repeat)shift=true;});
   function browse(step){
@@ -317,7 +357,7 @@ function init(){
   $('auto').onclick=()=>start(true);$('manual').onclick=()=>start(false);
   $('pause').onclick=()=>show('pause');$('resume').onclick=()=>show('race');
   $('race').onpointerdown=e=>{
-    if(!running()||!state.assisted||e.target.closest('#pad,#shift'))return;
+    if(!running()||explore||!state.assisted||e.target.closest('#pad,#shift'))return;
     swipe={id:e.pointerId,x:e.clientX};$('race').setPointerCapture(e.pointerId);
   };
   $('race').onpointermove=e=>{

@@ -1,5 +1,5 @@
 export const seasons=['Primeros motores','Reyes de la costa','Noches de neón','Desafío del desierto','Reino de hielo','Furia volcánica','Expedición salvaje','Pilotos del cielo','Velocidad galáctica','Campeonato de campeones'];
-export const events={classic:'Clásica',sprint:'Sprint',time:'Contrarreloj',drift:'Rey del derrape',speed:'Radares',stunts:'Acrobacias',elimination:'Eliminación',duel:'Duelo',drag:'Aceleración',draft:'Rebufo',cup:'Campeonato',free:'Conducción libre',raid:'Dakar · Rally raid',formula:'Fórmula 1'};
+export const events={classic:'Clásica',sprint:'Sprint',time:'Contrarreloj',drift:'Rey del derrape',speed:'Radares',stunts:'Acrobacias',elimination:'Eliminación',duel:'Duelo',drag:'Aceleración',draft:'Rebufo',cup:'Campeonato',free:'Conducción libre',raid:'Dakar · Rally raid',formula:'Fórmula 1',kart:'Karting',street:'Urbano · Nitro',dunes:'Dunas'};
 export const licenses=['Inicial','Básica','Deportiva','Avanzada','Profesional','Maestra'];
 const intro=['finish','speed','pass','boost','speed','podium','stunts','draft','win','duel'];
 const rounds=['sprint','speed','pass','drift','time','stunts','draft','drag','elimination'];
@@ -20,10 +20,10 @@ export function options(event,help,data,model){
   const {kind,season=3,level}=event;
   const attempts=level?data.fails[level]||0:0;
   const ease=Math.min(3,Math.floor(attempts/2));
-  const solo=['time','speed','drift','stunts','free','brake'].includes(kind);
+  const solo=['time','speed','drift','stunts','free','dunes','brake'].includes(kind);
   const count=solo?0:kind==='duel'?1:level?Math.min(5,2+Math.floor(season/2)):5;
   return {count,difficulty:kind==='quick'?undefined:Math.max(0,season-ease*2),assistance:help?3:ease,
-    tuning:data.tuning[model],free:kind==='free'||kind==='classic',drag:kind==='drag',series:event.series||'',ease};
+    tuning:data.tuning[model],free:kind==='free'||kind==='classic'||kind==='dunes',drag:kind==='drag',series:event.series||'',ease};
 }
 export function challenge(event,setup){
   const {kind,season=3,level}=event,{ease}=setup;
@@ -36,14 +36,14 @@ export function challenge(event,setup){
     pass:`Adelanta a ${target.pass}`,podium:'Sube al podio',stunts:`Aterriza ${target.stunts} salto${target.stunts===1?'':'s'}`,
     draft:`Rebufo · ${target.draft.toFixed(2)} s`,win:'Gana la carrera',duel:'Vence al campeón',drift:`Derrapa · ${target.drift} puntos`,
     time:`Meta en ${target.time} s`,sprint:grade<4?'Sube al podio':'Gana el sprint',classic:'Gana en dos vueltas',elimination:'Evita el último puesto',
-    drag:'Gana la recta',free:'Practica sin límite',raid:'Sigue las balizas',formula:'Puntúa en el gran premio',cup:'Suma puntos para la copa',quick:'Carrera rápida'}[kind];
+    drag:'Gana la recta',free:'Practica sin límite',raid:'Sigue las balizas',formula:'Gran premio · 2 vueltas · 3 sectores por vuelta',kart:'Karting · 2 vueltas · gana por posición',street:'Sube al podio · usa el nitro y el rebufo',dunes:'Explora libremente con el volante. Sin meta ni cronómetro.',cup:'Suma puntos para la copa',quick:'Carrera rápida'}[kind];
   return {goal:combo?goal+' + turbo':goal,grade,target,needsTurbo:combo};
 }
 export function createRun(event,setup,s){
   const {kind}=event,{length}=Drive.course();
   const run={event,...challenge(event,setup),length,top:0,passes:0,jumps:0,crashes:0,maxCharge:1,boosts:0,drift:0,draft:0,
     previousRank:s.rank,wasAir:false,wasBoost:false,wasCrash:false,braked:false,combo:0,air:0,spins:0,wasSpin:false,
-    cut:8,eliminated:false,lap:1,previous:0,radars:[],samples:[],gates:0,sector:0,gear:1,shift:false,firstBrake:0,sectorTimes:[],lastSector:0};
+    cut:8,eliminated:false,lap:1,previous:0,radars:[],samples:[],gates:0,sector:0,gear:1,shift:false,firstBrake:0,sectorTimes:[],lastSector:0,lapTimes:[],lastLap:0};
   if(kind==='classic')run.laps=s.rivals.map(r=>({last:r.d,lap:1}));
   return run;
 }
@@ -85,11 +85,23 @@ export function monitor(r,s,input,dt){
     const interval=250+Math.floor(r.event.track/8)*25;
     if(s.d>=Math.min(r.length,(r.gates+1)*interval))r.gates++;
   }
-  if(kind==='formula'){
-    r.sector=Math.min(3,1+Math.floor(3*s.d/r.length));
-    if(s.d>=r.length*(r.sectorTimes.length+1)/3){
-      r.sectorTimes.push(s.time-r.lastSector);r.lastSector=s.time;
+  if(kind==='formula'||kind==='kart'){
+    // Absolute progress prevents recounting a line crossed again after reversing.
+    const total=Drive.course().laps*3;
+    while(r.sectorTimes.length<total){
+      const line=r.length*(r.sectorTimes.length+1)/3;
+      if(s.d<line||s.d<=r.previous)break;
+      const crossing=s.time-(s.time-(r.previousTime||0))*(s.d-line)/(s.d-r.previous);
+      r.sectorTimes.push(crossing-r.lastSector);
+      r.lastSector=crossing;
+      if(r.sectorTimes.length%3===0){
+        r.lapTimes.push(crossing-r.lastLap);
+        r.lastLap=crossing;
+      }
     }
+    r.previousTime=s.time;
+    r.lap=Math.min(Drive.course().laps,r.lapTimes.length+1);
+    r.sector=r.sectorTimes.length===total?3:1+r.sectorTimes.length%3;
   }
   if(kind==='drag'&&r.gear<5){
     const shift=input.shift&&!r.shift;
@@ -107,7 +119,7 @@ export function objective(r,s){
     case 'speed':return r.top>=t.speed;
     case 'pass':return r.passes>=t.pass;
     case 'boost':return r.boosts>0;
-    case 'podium':return s.rank<=3;
+    case 'street':case 'podium':return s.rank<=3;
     case 'stunts':return r.jumps>=t.stunts;
     case 'draft':return r.draft>=t.draft;
     case 'drift':return r.drift>=t.drift;
@@ -115,7 +127,9 @@ export function objective(r,s){
     case 'sprint':return s.rank<=(r.grade<4?3:1);
     case 'elimination':return !r.eliminated&&s.rank===1;
     case 'classic':case 'duel':case 'drag':case 'win':return s.rank===1;
-    case 'free':return false;
+    case 'free':case 'dunes':return false;
+    case 'formula':return r.lapTimes.length===Drive.course().laps;
+    case 'kart':return r.lapTimes.length===2&&s.rank===1;
     default:return true;
   }
 }
@@ -125,7 +139,7 @@ export function stars(r,s){
   return 1+Number(!r.crashes)+Number(s.rivals.length?s.rank===1:s.time<=r.length/45+5);
 }
 export function standing(s,scores){
-  const order=[s,...s.rivals].map((a,i)=>({i,d:a.d})).sort((a,b)=>b.d-a.d);
+  const order=[s,...s.rivals].map((car,i)=>({i,car})).sort((a,b)=>Number(Drive.aheadOf(b.car,a.car))-Number(Drive.aheadOf(a.car,b.car)));
   const next=scores.slice();order.forEach(({i},position)=>next[i]+=[10,7,5,3,2,1][position]);return next;
 }
 export function hud(r,s){
@@ -136,10 +150,15 @@ export function hud(r,s){
     const direction=Math.abs(bend)<.0015?'↑':bend>0?'↗':'↖';
     return `${round+1}/3 · ${direction} Baliza ${r.gates+1} · ${Drive.surface(s.d,'raid',s.x)} · ${Math.ceil(beacon-s.d)} m`;
   }
+  if(kind==='kart'||kind==='formula'){
+    const prefix=round===undefined?'':`${round+1}/3 · `;
+    return `${prefix}Vuelta ${r.lap}/2 · Sector ${r.sector}/3 · ${Drive.surface(s.d,kind,s.x)}`;
+  }
+  if(kind==='street')return `Podio · Nitro ${Math.round(s.nitro*100)} % · Rebufo ${r.draft.toFixed(1)} s`;
   const line={time:`${s.time.toFixed(1)} / ${r.target.time} s`,drift:`${Math.floor(r.drift)} / ${r.target.drift} · ×${Math.min(3,1+r.combo*.5).toFixed(1)}`,
     stunts:`${r.jumps}/${r.target.stunts} saltos · ${r.air.toFixed(1)} s`,speed:`${Math.round(r.top)} / ${r.target.speed} km/h · ${r.radars.length}/3`,
     draft:`Rebufo ${r.draft.toFixed(2)} / ${r.target.draft.toFixed(2)} s`,pass:`Adelanta ${r.passes}/${r.target.pass}`,
     classic:`Vuelta ${Math.min(2,r.lap)}/2`,elimination:`Corte en ${Math.ceil(r.cut-s.time)} s`,drag:`Marcha ${r.gear} · ${!s.assisted&&r.gear<5&&s.v*3.6>=r.gear*44?'¡Sube!':'Recta'}`,
-    formula:`Sector ${r.sector}/3 · ${Drive.surface(s.d,'formula',s.x)}`,duel:`Duelo · ${s.rivals[0]?.name||''}`}[kind];
+    duel:`Duelo · ${s.rivals[0]?.name||''}`}[kind];
   return (level?`Fase ${level} · `:round!==undefined?`${round+1}/3 · `:'')+(line||r.goal)+(line&&r.needsTurbo&&!r.boosts?' + turbo':'');
 }

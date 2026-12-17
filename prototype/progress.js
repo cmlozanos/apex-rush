@@ -10,7 +10,7 @@ export const cosmetics=Object.freeze({
 const slot='apex-3d-progress';
 const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
 const integer=(n,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
-const modelId=n=>integer(n,0,15);
+const modelId=n=>integer(n,0,19);
 const name=s=>typeof s==='string'&&s.trim()!=='';
 const recordKey=s=>name(s)&&!own(Object.prototype,s);
 const unique=a=>Array.isArray(a)&&a.every(name)&&new Set(a).size===a.length;
@@ -42,8 +42,8 @@ function validData(d){
     indexed(d.stars,1,d.next-1,medal)&&Object.keys(d.stars).length===d.next-1&&
     indexed(d.fails,1,Math.min(100,d.next),n=>integer(n))&&indexed(d.medals,1,6,medal)&&
     unique(d.trophies)&&unique(d.badges)&&entries(d.records,(k,v)=>recordKey(k)&&time(v))&&
-    indexed(d.tuning,0,15,o=>entries(o,(k,v)=>own(parts,k)&&integer(v,0,3)))&&
-    indexed(d.style,0,15,o=>entries(o,(k,v)=>own(cosmetics,k)&&(k==='plate'?plateText(v):typeof v==='boolean')))&&
+    indexed(d.tuning,0,19,o=>entries(o,(k,v)=>own(parts,k)&&integer(v,0,3)))&&
+    indexed(d.style,0,19,o=>entries(o,(k,v)=>own(cosmetics,k)&&(k==='plate'?plateText(v):typeof v==='boolean')))&&
     validCup(d.cup)&&entries(d.cups??{},(key,c)=>c&&validCup(c)&&c.series===key);
 }
 function validResult(r,next){
