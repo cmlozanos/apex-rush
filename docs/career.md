@@ -87,3 +87,29 @@ Ampliación local aprobada («sí» a los cinco apartados). En las dos copas esp
 | Navegación y efectos | Apex Rush | `make cups`: gestos offline en 1024×600 (Chromium 95 y 151), primera manga y reanudación de cada copa en 95. Capturas anteriores. `tests/updates.cjs` y `tests/graphics.cjs` en 95. | Verificado |
 | Controles | Apex Rush | `make tablets` en Chromium 95 y 151: 14 tamaños por motor, sin errores de UI; matriz general, no cada copa en cada tamaño. Hubo medianas de hasta 50 ms por cuadro en adaptativo con tareas concurrentes. | Verificado en emulación |
 | Rendimiento en dispositivo | Apex Rush | Medir fluidez sostenida y tacto en Android; sin tablet conectada por ADB. | Pendiente |
+
+## Ritmo de carrera, ruedas y minimapa · fd2c0febef9e478c
+
+En [Fórmula 1](minimap.png) y Karting el mapa enseña la vuelta entera. Para [Dakar](minimap-compact.png) y recorridos abiertos muestra el entorno del coche, incluidos desvíos. La flecha amarilla es el jugador; los puntos naranjas indican rivales activos. La barra superior mantiene la referencia de los que quedan fuera de la ventana. En circuitos la barra representa la vuelta, no la clasificación: consulta el puesto junto al velocímetro. Dos coches cercanos pueden superponerse a esta escala. Dunas sigue sin circuito ni rivales. Se reutiliza la polilínea de circuito y se actualiza el mapa como máximo unas 12 veces por segundo de simulación.
+
+Las ruedas giran por distancia firmada y radio; solo el eje delantero orienta la dirección. El modelo conserva la fase al cambiar de detalle, sin un objeto ni una llamada de dibujo por rueda. La repetición usa la distancia del fantasma, sin inventar una entrada de volante no grabada.
+
+### Comparación con 88ef588
+
+`node --experimental-default-type=module tests/balance.mjs` simula a 60 Hz sin mejoras. Misma salida en automático, sin intervenir o anticipando la curva 18 m y buscando el interior. En los dos modos arcade de esta muestra, la segunda estrategia también pulsa nitro cerca del metro 600. Se cruzaron las tres variantes con todos los coches deportivos de su categoría y con Brisa, Rayo y Tiburón en Urbano y Campeonato. La ventaja se mide frente al primer rival cuando el jugador alcanza el 80 % del recorrido, con signo negativo si va detrás.
+
+| Modalidad | Victorias sin intervenir antes → ahora | Ventaja media antes → ahora | Victorias con conducción activa ahora |
+|---|---|---|---|
+| Dakar | 15 → 5 de 15 | +154 → −18 m | 11/15 |
+| F1 | 5 → 2 de 6 | +189 → −14 m | 6/6 |
+| Karting | 3 → 0 de 3 | +563 → −18 m | 3/3 |
+| Urbano | 9 → 3 de 9 | +364 → −10 m | 9/9 |
+| Campeonato | 8 → 3 de 9 | +61 → −13 m | 7/9 |
+
+Los rivales usan modalidad, coche, piloto y dificultad, no un cambio de ritmo según el puesto del niño. Se conserva el ajuste tras fallos en Carrera. La primera calibración bloqueaba fases de aceleración y eliminación en el controlador de prueba. Se corrigió antes de aceptar el ajuste. La prueba de Karting dejó de apuntar a las rampas inexistentes y ahora exige ganar tomando curvas. Carrera rápida se valida por separado y sigue admitiendo una victoria con un solo impulso bien colocado. Los resultados no miden la tasa de victoria de niños ni cubren todas las mejoras del taller.
+
+| Componente | Responsable | Comprobación LOCAL |
+|---|---|---|
+| Modelo y eventos | Apex Rush | `make check-3d`: 100 fases con recarga, seis licencias, 42 combinaciones deportivas, casos de rebufo, progresión y geometría. |
+| Render y navegación | Apex Rush | `node tests/wheels.cjs`: Chromium 95 y 151 en escritorio. Compara píxeles de 20 coches a detalle 1 en reposo, avance, reversa y giro. Comprueba una llamada de dibujo por coche sin llama, minimapa en movimiento y en pausa, y solapamientos del mapa con controles en 14 tamaños de Dakar. |
+| Integración | Apex Rush | `node tests/cups.cjs` y `node tests/updates.cjs` en Chromium 95: primera manga de Dakar y F1, continuidad sin red y actualización diferida. Pendiente medir fluidez en tablet física y jugar en familia. |

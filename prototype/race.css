@@ -247,3 +247,10 @@ h1 i,#counter{color:#dcff41}
   .lineup #panelTitle{max-width:calc(100vw - 260px);line-height:1.25}
   #menu #spec small{font-size:14px}
 }
+
+#minimap{position:absolute;pointer-events:none;left:2%;top:calc(clamp(78px,13vh,100px) + 15px);width:clamp(82px,min(17vw,24vh),200px);border-radius:23%;background:#07132ad9}
+#route i,#route::after{position:absolute;top:50%;width:9px;height:9px;transform:translate(-50%,-50%);background:#ff8464;box-shadow:0 0 0 1px #10182c;border-radius:50%}
+#route::after{content:'';left:var(--player,0%);background:#deff42;width:12px;height:12px}
+#draft{top:auto;bottom:38%;left:2%;pointer-events:none}
+@media(max-height:540px){#minimap{top:74px;width:min(16vw,25vh)}}
+@media(max-aspect-ratio:1/1){#minimap{top:calc(clamp(78px,13vh,100px) + 92px);width:23vw}}

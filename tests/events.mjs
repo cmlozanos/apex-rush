@@ -16,6 +16,8 @@ function simulate(e,model=0,help=true,fails=0){
     if(s.d>split-30&&s.d<split+5)lane=1;
     if(s.d>second-45&&s.d<second+31)lane=-3;
     if(e.kind==='draft'&&s.d<200)lane=-3;
+    // Karting rewards following the inside line, not aiming at arcade ramps.
+    if(e.kind==='kart')lane=Math.max(-3.8,Math.min(3.8,Drive.curve(s.d+18)*900));
     const steer=Math.max(-1,Math.min(1,(lane-s.x-s.yaw*s.v/7)*.7));
     const input={gas:true,steer,nitro:s.syncWindow||(!s.boost&&s.nitro>.3&&s.d>60),
       brake:e.kind==='brake'?s.time>5&&s.time<6:e.kind==='drift'&&s.v>20&&Math.abs(Drive.curve(s.d))>.0025&&r.drift<300,

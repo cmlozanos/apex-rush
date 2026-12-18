@@ -1,3 +1,4 @@
+import {minimap} from './minimap.js';
 import {dunes} from './dunes.js';
 import {hub} from './hub.js';
 import {options,createRun,monitor,hud} from './events.js';
@@ -42,6 +43,7 @@ function init(){
   }));
   const render=edges(T,renderer);
   const drawWake=wake(scene);
+  const drawMap=minimap($('minimap'),$('route'));
   let drawSand,explore;
   let scenery,layoutKey,session,ghost,ghostMesh,shift=false;
   const app=hub(selection,preview,start,home);
@@ -139,6 +141,7 @@ function init(){
         const ahead=ghost[base+1]||sample;
         const [d,x,branch,air]=sample.map((v,i)=>i===2?v:v+(ahead[i]-v)*(frame-base));
         ghostGap=Math.round(s.d-d/10);
+        ghostMesh.userData.setWheels(d/10,0);
         ghostMesh.position.copy(point(d/10,x/10,air/10+.06,branch));
         const next=point(d/10+1,x/10,0,branch);
         ghostMesh.rotation.y=-Math.atan2(next.x-ghostMesh.position.x,ghostMesh.position.z-next.z);
@@ -152,6 +155,7 @@ function init(){
       }
       const body=vehicle(entry,i?detail(distance,level,entry.level):level,!i);
       body.visible=true;
+      body.userData.setWheels(r.wheelMetres||0,r.steering||0);
       const p=point(r.d,r.x,0,r.branch),next=point(r.d+1,r.x,0,r.branch);
       const yaw=Math.atan2(next.x-p.x,p.z-next.z);
       const slide=!i&&s.drift?s.yaw*.8:0;
@@ -195,6 +199,7 @@ function init(){
     sky.position.copy(camera.position);
     render(scene,camera,level);
     if(menu)return;
+    if(mode==='race')drawMap(s);
     const cue=s.crash?'¡Recuperando!':s.barrel?'¡Tirabuzón!':s.flight?'¡Salto!':s.spin?'360°':s.syncWindow?'¡Nitro ahora!':s.boost?['','Nitro','¡Perfecto!','¡Explosivo!','¡Sobrecarga!'][s.boost]:s.drift?'¡Derrape!':
       trackCue(s);
     const count=s.rivals.filter(o=>!o.out).length;
@@ -298,7 +303,7 @@ function init(){
       $('pad').classList.toggle('sport',!state.arcade);
       $('pad').classList.toggle('explore',!!explore);
       $('pad').querySelector('[data-key=nitro]').hidden=!state.arcade;
-      $('route').hidden=!!explore;
+      $('minimap').hidden=$('route').hidden=!!explore;
       $('recover').hidden=!explore;
       if(explore){
         $('wheel').hidden=false;

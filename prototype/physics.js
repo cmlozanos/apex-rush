@@ -99,7 +99,7 @@
     return (d - start) / 12 * (x > 0 ? 1 : 1 + 0.35 * ((x + 1) / 4.5) ** 2);
   }
 
-  const paces = [42, 44, 46, 48, 54];
+  const paces = [46, 47, 48, 49, 54.5];
 
   const thrust = [0, 1, 1.08, 1.16, 1.24];
   const drain = [0, 0.25, 0.25, 0.33, 0.4];
@@ -313,7 +313,7 @@
       (1 + load) * (.35 + .65 * front);
     const slope = series === 'raid' ? Math.max(0, height(car.d+1)-height(car.d)) : 0;
     return { grip: grip * (1 - slope*2), rough, pace, pull, rearSlip: Math.max(0,front-rear),
-      speed: (type === 0 ? (m === 15 ? 17 : 20) : m === 19 ? -20 : (cars[m].speed-75)*.1) - slope*25 - rough*3 };
+      speed: (type === 0 ? (m === 15 ? 19.5 : 20) : m === 19 ? -20 : (cars[m].speed-75)*.04) - slope*25 - rough*3 };
   }
 
   function rockX(d, side) {
@@ -365,6 +365,7 @@
       scale = Math.hypot(1-(car.x+x)*curve(car.d),lateral);
     }
     car.before = car.d;
+    car.wheelMetres = (car.wheelMetres || 0) + Math.max(-car.d*scale, car.v*dt);
     advance(car, car.v * Math.cos(car.yaw || 0) * dt / scale);
   }
 
@@ -379,6 +380,7 @@
       s.spinTime = .8;
       s.sliding = true;
     }
+    s.steering = clamp(turn + centering*4 + 2*stats.axle*curve(s.d)/.2, -1, 1);
     const response = (7 + s.tuning.tyres * 0.6 + (stats.grip - 75) * 0.06) * feel.grip;
     s.yaw += ((target - s.yaw) * response - bend * (1 - s.assistance / 3)) * dt;
     if (!s.barrel) s.roll += ((bend - s.yaw * 3) * 0.16 - s.roll) * 6 * dt;
@@ -468,7 +470,7 @@
     }
     if (!s.arcade) return;
     // Lift at the driver's chosen pace instead of spending the entire tank at once.
-    const attack = 34 + 1.9 * s.difficulty + 5 * p.skill;
+    const attack = 40 + s.difficulty * 1.3 + 5 * p.skill;
     if (r.mistake || r.v >= attack + 4) r.boost = 0;
     if (!r.boost && !r.mistake && r.nitro > 0.3 && r.v > 25 && r.v < attack &&
         (r.d >= r.nextBoost || r.passing)) {
@@ -495,11 +497,21 @@
       const shift = (aim - r.x) * (0.5 + stats.grip / 50) * feel.grip;
       r.yaw = openCourse() ? clamp(shift/Math.max(10,r.v),-.25,.25) + feel.pull : 0;
       r.x += openCourse() ? Math.sin(r.yaw)*r.v*dt : shift*dt;
+      r.steering = clamp(shift/12 + 2*stats.axle*curve(r.d)/.2, -1, 1);
       boundary(r, oldX);
       const skill = profiles[r.profile].skill;
-      const base = quick ? paces[i] - (s.assisted ? 0.35 : 0) : 32 + 1.6 * s.difficulty + 4 * skill;
-      const pace = (base + feel.speed + (stats.speed - 75) * 0.012 + routeSpeed(r) - 400 * Math.abs(curve(r.d)) / feel.grip) * feel.pace;
-      const accel = quick ? 8.5 + stats.accel / 50 : 6 + s.difficulty * 0.5 + stats.accel / 50;
+      const level = s.difficulty;
+      // Pace is chosen from event difficulty and driver skill, never from race position.
+      // Karts need a separate baseline because their chassis subtracts 20 m/s.
+      let base;
+      if (quick) base = paces[i] - (s.assisted ? .35 : 0);
+      else if (openCourse()) {
+        const pace = series === 'kart' ? 51.3 : series === 'formula' ? 50.1 : 49.95;
+        base = pace + (level-6)*.16 - (1-skill)*4;
+      } else if (series === 'street') base = 49.2 + (level-3)*.4 + (skill-.8)*4;
+      else base = (series === 'cup' ? 41.5 : 40) + level*.94 + (skill-.8)*4;
+      const pace = (base + feel.speed + (stats.speed - 75) * (quick ? .012 : .035) + routeSpeed(r) - 400 * Math.abs(curve(r.d)) / feel.grip) * feel.pace;
+      const accel = quick ? 8.5 + stats.accel / 50 : openCourse() ? 10.5 + level*.22 + (stats.accel-75)*.1 : 7 + level*.33 + stats.accel/50;
       if (r.crash) r.yaw *= 1-6*dt;
       else if (r.boost) {
         r.v += 6.3 * feel.grip * (thrust[r.boost] + (stats.nitro - 75) * 0.002) * dt;

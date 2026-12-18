@@ -21,6 +21,7 @@ bundle:
 check-3d:
 	python3 tools/bundle.py
 	node tests/physics.cjs
+	node --experimental-default-type=module tests/balance.mjs
 	node tests/offroad.cjs
 	node --experimental-default-type=module tests/disciplines.mjs
 	node --experimental-default-type=module tests/dunes.mjs
@@ -29,6 +30,7 @@ check-3d:
 	node --experimental-default-type=module tests/geometry.mjs
 	@for f in prototype/*.js; do node --input-type=module --check < "$$f" || exit 1; done
 browser-3d:
+	node tests/wheels.cjs
 	node tests/updates.cjs
 	node tests/career.cjs
 	node tests/drive.cjs

@@ -32,6 +32,10 @@ Con `make run`, abre [Apex Rush 3D](http://127.0.0.1:4196/prototype/). No sustit
 
 ### Adelantar en automático
 
+[Minimapa, giro de ruedas y balance por modalidad](docs/career.md#ritmo-de-carrera-ruedas-y-minimapa--fd2c0febef9e478c). La flecha amarilla marca tu coche; los puntos naranjas, tus rivales. En Karting y Fórmula 1 busca el interior de las curvas. En Dakar mantén las ruedas en la pista compactada.
+
+**Carrera rápida arcade:**
+
 Prueba a subir una sola vez la palanca cuando la barra de carrera esté a la mitad. No hace falta sincronizar un segundo toque ni acertar una rampa. En ambos modos el turbo añade aceleración mientras tenga energía, sin un tope de velocidad de impulso. Al agotarlo, la velocidad vuelve gradualmente al ritmo de crucero. Frenar sigue teniendo prioridad. En automático los rivales dejan algo más de margen, la recuperación es más rápida y el rebufo se aprovecha a menor velocidad. No se ajustan posiciones ni se concede la victoria por defecto.
 
 `make check-3d` mantiene la comparación de los 12 coches iniciales en las ocho pistas originales: sin intervención y con un único turbo perfecto de salida no ganan; con un impulso normal en los metros 500, 1000, 1200 o 1600, sin otras acciones, ganan en los 384 casos simulados. Son recorridos deterministas sin errores de conducción, no una garantía de victoria para cualquier partida. `node tests/drive.cjs` añade una carrera offline con Tiburón frente a Cometa usando la palanca táctil a mitad de Costa Esmeralda.

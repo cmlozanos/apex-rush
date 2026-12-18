@@ -2,7 +2,7 @@
 function reflections(shader) {
   shader.vertexShader = 'attribute float gloss;\n' + shader.vertexShader.replace(
     '#include <project_vertex>', `#include <project_vertex>
-    vec3 n = normalize(normalMatrix * normal);
+    vec3 n = normalize(normalMatrix * wheelNormal);
     vec3 eye = normalize(mvPosition.xyz);
     float sky = reflect(eye, n).y;
     float horizon = max(0.0, 1.0 - abs(sky - 0.18) * 4.0);
@@ -812,6 +812,7 @@ export function car(T, color, index = 0, level = 1, style = {}) {
   }
 
   // Reuse each radial section at both neighbouring faces, including the seam.
+  const wheelStart = body.positions.length/3;
   for (const z of [-axle,axle]) {
     const wheel = (angle,r,x) => [x,radius+r*Math.cos(angle),z+r*Math.sin(angle)];
     const rimPoint = (angle,r,offset) => wheel(angle,r,outside+offset);
@@ -858,6 +859,15 @@ export function car(T, color, index = 0, level = 1, style = {}) {
       }
     }
   }
+
+  const wheelEnd = body.positions.length/3;
+  const angles = new T.Vector4(1,0,1,0);
+  group.userData.setWheels = (metres, steering) => {
+    // Forward is -Z. Match the normal steering angles in Drive.steer.
+    const roll = -metres/radius;
+    const turn = Math.max(-1,Math.min(1,steering)) * (kart ? .29 : .2);
+    angles.set(Math.cos(roll),Math.sin(roll),Math.cos(turn),Math.sin(turn));
+  };
 
   const tail = kart ? 1.44 : 2.3;
   const plate = style.plate;
@@ -922,7 +932,37 @@ export function car(T, color, index = 0, level = 1, style = {}) {
       for (let i=normals.length;i<count;i++) vectors[3*i+2] = 1;
       geometry.setAttribute('normal',new T.BufferAttribute(vectors,3));
       geometry.setAttribute('gloss',new T.BufferAttribute(finish,1));
-      material.onBeforeCompile = reflections;
+    }
+    if (batch === body) {
+      // One byte per vertex. Mirrored wheels never cross either centre plane.
+      const wheels = new Uint8Array(batch.positions.length/3);
+      wheels.fill(1,wheelStart,wheelEnd);
+      geometry.setAttribute('wheel',new T.BufferAttribute(wheels,1));
+      material.customProgramCacheKey = () => level < 0 ? 'wheels' : 'wheels-gloss';
+      material.onBeforeCompile = shader => {
+        shader.uniforms.wheelCentre = { value:new T.Vector3(half,radius,axle) };
+        shader.uniforms.wheelAngles = { value:angles };
+        shader.vertexShader = `attribute float wheel;
+          uniform vec3 wheelCentre;
+          uniform vec4 wheelAngles;
+          mat2 rotation2D(vec2 cs) { return mat2(cs.x, cs.y, -cs.y, cs.x); }
+        ` + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          vec3 wheelNormal = normal;
+          if (wheel > 0.0) {
+            vec3 centre = wheelCentre * vec3(sign(position.x), 1.0, sign(position.z));
+            transformed -= centre;
+            mat2 roll = rotation2D(wheelAngles.xy);
+            transformed.yz = roll * transformed.yz;
+            wheelNormal.yz = roll * wheelNormal.yz;
+            if (centre.z < 0.0) {
+              mat2 turn = rotation2D(wheelAngles.zw);
+              transformed.xz = turn * transformed.xz;
+              wheelNormal.xz = turn * wheelNormal.xz;
+            }
+            transformed += centre;
+          }`);
+        if (level >= 0) reflections(shader);
+      };
     }
     return new T.Mesh(geometry,material);
   }

@@ -141,6 +141,7 @@ export function dunes(group,model,paint,style,help){
   const s=state,tiles=terrain(group),effects=sand(group,s,stats),variants=[];
   const shadow=new T.Mesh(new T.CircleGeometry(1,20).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x421e16,transparent:true,depthWrite:false}));
   shadow.scale.set(1.25,1,2.4);group.add(shadow);
+  let wheelMetres=0;
   let vertical=0,side=0,steer=0,roll=0,rollTime=0,braking=false;
   let pitch=0,bank=0,ground=0,obstacle,cameraRock;
   function support(){
@@ -186,6 +187,7 @@ export function dunes(group,model,paint,style,help){
       vertical=s.v*Math.tan(pitch)+side*Math.tan(bank);
     }
     const sin=Math.sin(s.heading),cos=Math.cos(s.heading);
+    wheelMetres+=s.v*dt;
     s.x+=(s.v*sin+side*cos)*dt;s.z+=(side*sin-s.v*cos)*dt;
     const i=Math.floor(s.x*2/size),j=Math.floor(s.z*2/size);
     if(!obstacle||obstacle.i!==i||obstacle.j!==j)obstacle={i,j,...rock(i,j)};
@@ -223,6 +225,7 @@ export function dunes(group,model,paint,style,help){
     }
     const body=variants[level];
     variants.forEach(v=>v.visible=v===body);
+    body.userData.setWheels(wheelMetres,steer);
     body.userData.setBrake(braking);
     const angle=roll*2*Math.PI*clamp(rollTime/1.45,0,1);
     const tilt=s.air?Math.atan2(vertical*Math.sign(s.v),Math.max(12,Math.abs(s.v))):pitch;
