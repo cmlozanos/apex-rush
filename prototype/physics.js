@@ -354,6 +354,9 @@
 
   // Shorter path on the inside of a bend, longer on the outside.
   function travel(car, dt) {
+    // Preserve the take-off heading in raid track coordinates. Neither driver
+    // can apply tyre forces until the existing suspension detects touchdown.
+    if (car.dune) car.x = clamp(car.x + car.v * Math.sin(car.yaw) * dt, -limit(), limit());
     // A tow helps on the straight, without creating a bank of energy.
     if (circuit() && car.draftRate && car.v > 0 && !car.brakeDown && (car.assisted || car.gas || car.profile !== undefined)) {
       car.v += Math.min(.18,car.draftRate) * 9 * dt;
@@ -490,6 +493,11 @@
       if (r.out || r.done) return;
       if (r.crash) r.crash = Math.max(0, r.crash-dt);
       const previous = r.d, oldX = r.x;
+      if (r.dune) {
+        travel(r, dt);
+        suspension(r, previous, oldX, dt);
+        return;
+      }
       const stats = cars[r.model];
       const feel = handling(r);
       const lane = quick ? (i % 2 ? 3 : -3) : r.lane;
@@ -620,6 +628,7 @@
   function controls(s, input, dt) {
     const brakeTap = input.brake && !s.brakeDown;
     const nitroTap = input.nitro && !s.nitroDown;
+    if (brakeTap) s.brakeEntry = s.v;
     s.brakeDown = !!input.brake;
     s.gas = !!input.gas;
     s.nitroDown = !!input.nitro;
@@ -665,7 +674,7 @@
       if (!openCourse()) s.x *= 1 - 3 * dt;
       s.yaw *= 1 - 6 * dt;
       s.roll *= 1 - 6 * dt;
-    } else {
+    } else if (!s.dune) {
       const stats = cars[s.model];
       const bend = Math.abs(curve(s.d));
       const guided = s.assisted && s.assistance > 0 && bend > 0.0023;
@@ -681,8 +690,8 @@
       if (input.brake || (!s.assisted && !input.gas)) s.momentum = 0;
       const drag = 1 - Math.max(s.boostTail, s.momentum);
       let braking = input.brake ? (24 + 2 * setup.brakes) * feel.grip : drag * clamp((s.v - cruise) * 4, 0, 1.8 + feel.rough * 4);
-      if (input.brake && !s.spinTime) {
-        if (s.drift) target = s.assisted ? 34 : Math.min(34, s.v - 6 * dt);
+      if (input.brake) {
+        if (s.drift) target = Math.min(34, s.v - 6 * dt);
         else if (s.assisted || s.v > 0 || s.d === 0) target = 0;
         else {
           target = -10;

@@ -43,7 +43,7 @@ export function createRun(event,setup,s){
   const {kind}=event,{length}=Drive.course();
   const run={event,...challenge(event,setup),length,top:0,passes:0,jumps:0,crashes:0,maxCharge:1,boosts:0,drift:0,draft:0,
     previousRank:s.rank,wasAir:false,wasBoost:false,wasCrash:false,braked:false,combo:0,air:0,spins:0,wasSpin:false,airCombo:0,rolls:0,wasBarrel:false,
-    cut:8,eliminated:false,lap:1,previous:0,radars:[],samples:[],gates:0,sector:1,gear:1,shift:false,firstBrake:0,sectorTimes:[],lastSector:0,lapTimes:[],lastLap:0};
+    cut:8,eliminated:false,lap:1,previous:0,radars:[],samples:[],gates:0,sector:1,gear:1,shift:false,sectorTimes:[],lastSector:0,lapTimes:[],lastLap:0};
   if(kind==='classic')run.laps=s.rivals.map(r=>({last:r.d,lap:1}));
   return run;
 }
@@ -63,9 +63,7 @@ export function monitor(r,s,input,dt){
   }
   if(s.flight)r.air+=dt;
   if(!s.flight&&r.wasAir&&!s.crash)r.jumps++;
-  if(!input.brake)r.firstBrake=0;
-  else if(!r.firstBrake)r.firstBrake=kmh;
-  if(r.firstBrake>70&&kmh<r.firstBrake-10)r.braked=true;
+  if(kind==='brake'&&input.brake&&s.brakeEntry*3.6>70&&kmh<s.brakeEntry*3.6-10)r.braked=true;
   if(s.draftRate>0)r.draft+=dt;
   if(s.drift){r.combo+=dt;r.drift+=dt*kmh*Math.min(3,1+r.combo*.5);}
   else r.combo=0;

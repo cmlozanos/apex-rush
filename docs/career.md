@@ -115,3 +115,18 @@ Los rivales usan modalidad, coche, piloto y dificultad, no un cambio de ritmo se
 | Integración | Apex Rush | `node tests/cups.cjs` y `node tests/updates.cjs` en Chromium 95: primera manga de Dakar y F1, continuidad sin red y actualización diferida. Pendiente medir fluidez en tablet física y jugar en familia. |
 
 [Revisión LOCAL: preparación, semáforos, navegación y podios](flow/README.md)
+
+## Física por modalidad · revisión local 9bd47de8ad0aebce
+
+Simulación a 60 pasos/s, sin piezas. No son medidas de coches reales. Frente a `ae6807f`:
+
+- **Urbano y arcade:** Brisa GT, pista 0, 100 m, sin tráfico, automático, 72 km/h y 12 pasos frenando y girando a la derecha. Antes acababa a 80,64 km/h al perseguir una velocidad objetivo superior a la actual. Ahora queda a 67,68, con derrape. Se reutiliza la retención del derrape manual. También prevalece el freno durante el giro de 360° y el trompo de Fórmula. Sin cambios en depósito, impulso o vuelo acrobático.
+- **Fórmula y kart:** con la misma entrada, Vórtice termina a 54,36 km/h, Cénit a 54,22 y Chispa a 54,72. No entran en derrape arcade. Se mantienen carga aerodinámica de los monoplazas, dirección corta del kart y rebufo sin nitro. En el ensayo de `offroad.cjs`, tras un segundo desde 216 km/h, monoplaza en grava a 158,93 km/h y 4×4 en arena a 200,12 km/h. Son vehículos y superficies distintos.
+- **Dakar:** en el aire, el jugador y los rivales mantienen la velocidad y el ángulo respecto al trazado hasta el contacto, sin tracción de neumáticos. Una prueba de rumbo absoluto desplazaba el vehículo hasta el lado opuesto en una curva y fallaba el ensayo de salida lateral; se descartó. Se fuerza velocidad inicial de 68 m/s en el metro 300 para probar una cresta en los cinco modelos. Sin esa velocidad inicial, en 15 pasadas automáticas sin intervención (cinco modelos × tres etapas, dificultad 6), no hubo despegues. No se han cambiado las crestas.
+- **Dunas:** el integrador libre ya separa apoyo y vuelo. En 120 s de gas continuo por modelo tras giro y recolocación, hubo entre 2 y 9 vuelcos según coche; no es una medición de conducción infantil. Sin ajustes en esta revisión.
+- **Escuela:** se toma la velocidad al pulsar el freno y no después de decelerar. A 71 km/h se registraba 69,56. Se mantienen los umbrales estrictos de más de 70 km/h y pérdida mayor de 10 km/h. **Aceleración:** en 10 s el Brisa manual sin rivales recorrió 151,2 m en primera y 396,25 m cambiando hasta quinta.
+- **Resto de pruebas:** Clásica, Sprint, Duelo, Eliminación, Radares, Rebufo, Acrobacias, Derrape, Contrarreloj, libre y campeonato comparten la base arcade con reglas de objetivo distintas. No se han añadido límites ni cambiado puntuaciones.
+
+Evidencia: `node tests/physics.cjs`, `node tests/offroad.cjs`, `node --experimental-default-type=module tests/<nombre>.mjs` para `events`, `balance`, `disciplines` y `dunes`. Pasan 100 fases, seis licencias, 16 eventos de pista y tres copas. Victorias automáticas sin intervenir / con trazada interior (e impulso en arcade) antes y después: Dakar 5/15 y 11/15, Fórmula 2/6 y 6/6, kart 0/3 y 3/3, urbano 3/9 y 9/9, copa 3/9 y 7/9. No se ha medido la dificultad con niños.
+
+`node tests/offroad-browser.cjs` y `node tests/graphics.cjs` en Chromium 151 de escritorio sobre `/prototype/`: salida y recuperación por gestos offline, perfiles, modelos y reserva 102 → 103 % con impulso. `python3 tools/bundle.py` verifica la huella local. Sin tablet física, paquete Pages ni promoción en esta revisión.

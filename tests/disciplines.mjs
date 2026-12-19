@@ -64,3 +64,47 @@ Drive.setTrack(1,false,'street');
 const urban=Drive.create(true,0,{count:0});Drive.step(urban,{nitro:true},1/60);
 assert.ok(urban.boost&&urban.nitro<1&&Drive.ramp(420,3)===0);
 console.log('Seam, reverse, photo finish, 5 raid profiles, swept collision and street OK');
+
+// Braking cannot provide drive, even when the auto line starts a drift.
+for(const [series,model] of [['street',0],['',0],['formula',14],['kart',19],['raid',16]]){
+  Drive.setTrack(1,false,series);
+  for(const help of [true,false]){
+    const s=Drive.create(help,model,{count:0});
+    Object.assign(s,{v:20,d:100});
+    for(let i=0;i<12;i++){
+      const before=s.v;
+      Drive.step(s,{right:true,brake:true,gas:true},1/60);
+      assert.ok(s.v<before,`${series} brake ${before} -> ${s.v}`);
+    }
+    assert.equal(s.drift,s.arcade);
+    if(series==='formula'||s.arcade){
+      Object.assign(s,{spinTime:.6,sliding:!s.arcade,v:22});
+      Drive.step(s,{brake:true,gas:true},1/60);
+      assert.ok(s.v<=22&&s.spinTime>0);
+    }
+  }
+}
+
+// Use a real crest, not an artificial air flag. Inputs diverge only upon landing.
+Drive.setTrack(2,false,'raid');
+for(const model of Drive.raidModels){
+  const s=Drive.create(true,model,{count:0});
+  Object.assign(s,{d:300,v:68});
+  for(let i=0;i<150&&!s.flight;i++)Drive.step(s,{},1/60);
+  assert.ok(s.flight);
+  const coast=structuredClone(s);
+  for(let i=0;i<180&&s.flight;i++){
+    Drive.step(s,{brake:true,right:true},1/60);Drive.step(coast,{},1/60);
+    for(const field of ['x','d','yaw','air','v'])assert.equal(s[field],coast[field],field);
+  }
+  assert.equal(s.flight,0);
+  Drive.step(s,{brake:true},1/60);Drive.step(coast,{},1/60);
+  assert.ok(s.v<coast.v);
+}
+console.log('Braking, spin and five raid crest landings OK');
+const field=Drive.create(true,12,{count:1,difficulty:5}),rival=field.rivals[0];
+Object.assign(rival,{d:300,v:68});
+for(let i=0;i<150&&!rival.flight;i++)Drive.step(field,{},1/60);
+assert.ok(rival.flight);
+const takeoff=rival.v;
+Drive.step(field,{},1/60);assert.equal(rival.v,takeoff);

@@ -68,3 +68,30 @@ challenge.boosts=1;assert.equal(stars(challenge,duel),3);
 const elimination=Drive.create(false),cut=createRun({kind:'elimination'},{ease:0},elimination);
 elimination.time=8;monitor(cut,elimination,{},1/60);
 assert.ok(cut.eliminated&&elimination.finished);assert.equal(stars(cut,elimination),0);
+
+// The licence threshold is assessed just before applying the first brake tick.
+Drive.setTrack(0);
+for(const speed of [69,70,71]){
+  const car=Drive.create(false,0,{count:0});
+  const run=createRun(school(1),{ease:0},car);
+  Object.assign(car,{d:200,v:speed/3.6});
+  for(let i=0;i<12;i++){
+    const input={brake:true};
+    Drive.step(car,input,1/60);monitor(run,car,input,1/60);
+  }
+  assert.equal(run.braked,speed>70,`licence at ${speed} km/h`);
+}
+
+// The same car on the drag strip must benefit from actually changing gear.
+function dragRun(shift){
+  Drive.setTrack(0,true);
+  const car=Drive.create(false,0,{count:0,drag:true});
+  const run=createRun({kind:'drag',track:0},{ease:0},car);
+  for(let i=0;i<600;i++){
+    const input={gas:true,shift:shift&&i%3===0};
+    Drive.step(car,input,1/60);monitor(run,car,input,1/60);
+  }
+  return {gear:run.gear,d:car.d};
+}
+const first=dragRun(false),fifth=dragRun(true);
+assert.equal(first.gear,1);assert.equal(fifth.gear,5);assert.ok(fifth.d>first.d);
