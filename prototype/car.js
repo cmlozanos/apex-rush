@@ -39,8 +39,11 @@ function reflections(shader,environment) {
       vec3 ground = vec3(0.022,0.024,0.031) + carLow * 0.075;
       vec3 sky = mix(carLow, carHigh, smoothstep(0.0, 0.91, R.y));
       vec3 env = mix(ground, sky, smoothstep(-0.065,0.075,R.y));
-      float belt = max(0.0, 1.0 - abs(R.y - 0.095) * 12.0);
-      env += carLow * (0.58 * belt * belt);
+      // Dark roadside below a narrow sky reflection, broken up by azimuth.
+      float horizon = R.y - 0.12 - 0.07*R.x*R.z;
+      float belt = max(0.0, 1.0 - abs(horizon)*14.0);
+      env *= 0.38 + 0.62*smoothstep(-0.09,0.02,horizon);
+      env += carLow * (0.85 * belt * belt);
       float sun = clamp(dot(R,carSun),0.0,1.0);
       float broad = pow(sun, 12.0);
       float coat = broad * broad;
@@ -49,16 +52,16 @@ function reflections(shader,environment) {
       vec3 key = vec3(1.0,0.93,0.81) * (0.16 + day);
       vec3 base = diffuseColor.rgb;
       float light = max(dot(N,carSun),0.0);
-      vec3 lit = base * (0.46 + 0.25*N.y + 0.16*carHigh + 0.53*key*light);
+      vec3 lit = base * (0.38 + 0.31*N.y + 0.14*carHigh + 0.65*key*light);
       if (finish > 0.7) {
         // Smoked glass: dark interior, bright sky at grazing incidence.
-        lit = base * 0.38 + env * (0.24 + 0.69*fresnel) + key * coat;
+        lit = base * 0.21 + env * (0.13 + 0.77*fresnel) + key * coat*coat;
       } else if (finish > 0.5) {
-        lit = base * (0.21 + 0.45*light + env*0.87) + key * (0.26*broad + coat);
+        lit = base * (0.14 + 0.38*light + env*1.08) + key * (0.26*broad + coat);
       } else if (finish > 0.2) {
         // Tinted metallic base under a colourless, tighter clear coat.
-        lit += base * (0.32*env + 0.46*key*broad);
-        lit = mix(lit,env,0.065 + 0.61*fresnel) + 0.83*key*coat;
+        lit += base * (0.42*env + 0.34*key*broad);
+        lit = mix(lit,env,0.085 + 0.55*fresnel) + key*(0.22*coat + 0.92*coat*coat);
       } else {
         // Satin composite catches the horizon; tyre rubber diffuses it.
         vec3 sheen = finish > 0.08 ? sky * 0.32 : env;
@@ -97,7 +100,7 @@ export function car(T, color, index = 0, level = 1, style = {}) {
   const light = paint.clone().lerp(new T.Color(0xffffff), 0.095);
   const shade = paint.clone().multiplyScalar(0.65);
   const deep = paint.clone().multiplyScalar(0.18);
-  const black = 0x060914, carbon = 0x182039, steel = 0x526684, silver = 0xc9e5fa;
+  const black = 0x080a0d, carbon = 0x24272c, steel = 0x737981, silver = 0xd4d8dd;
   const body = { positions: [], colors: [] };
   const jets = { positions: [], colors: [] };
   const tint = new T.Color();
@@ -112,7 +115,7 @@ export function car(T, color, index = 0, level = 1, style = {}) {
   const cyan = 0x78faff, glass = 0x132540;
   const normals = [], gloss = [];
   const glazing = new Set([glass,0x416588,0x142440,0x365779,0x203653,0x446583,0x16243e,0x244264,0x29466b]);
-  const rubber = 0x22242b, sidewall = 0x32343c, roadTread = 0x202229;
+  const rubber = 0x202123, sidewall = 0x343436, roadTread = 0x1c1d1f;
   const sums = new WeakMap();
   const ab = new T.Vector3(), ac = new T.Vector3(), origin = new T.Vector3();
 
@@ -218,74 +221,103 @@ export function car(T, color, index = 0, level = 1, style = {}) {
   }
 
   function brisa() {
-    // Longitudinal stations: z, half width, spine, fender crest, wheel opening.
-    const hull = [
-      [-2.295,.78,.43,.46,.14], [-2.06,.94,.52,.61,.14],
-      [-1.83,.99,.59,.76,.16], [-1.81,1,.6,.78,.43],
-      [-1.67,1.02,.64,.82,.67], [-1.43,1.03,.68,.85,.77],
-      [-1.17,1.01,.72,.83,.67], [-1.03,.99,.74,.81,.43],
-      [-1,.98,.75,.8,.15], [-.34,.92,.77,.81,.14], [.58,.96,.8,.86,.14],
-      [.98,1.02,.82,.93,.15], [1,1.03,.82,.94,.44],
-      [1.15,1.04,.83,.96,.69], [1.42,1.05,.84,.97,.79],
-      [1.69,1.04,.84,.94,.69], [1.84,1.03,.84,.92,.44],
-      [1.86,1.02,.84,.91,.16], [2.2,.96,.83,.86,.17]
-    ].map(([z,w,h,f,y]) => [
-      [0,h,z], [.52*w,h-.012,z], [.8*w,f,z], [.94*w,f-.025,z],
-      [w,f-.058,z], [w-.018,y,z], [.72,y,z], [0,.13,z]
-    ]);
-    for (let i = 1; i < hull.length; i++) {
-      stripe(hull[i-1],hull[i]);
-      strip(hull[i-1], hull[i], [paint,paint,light,pearl,shade,black,black],true);
+    // Build the wheel cutouts in the skin itself. The return into the
+    // wheel well has its own normals so it cannot soften the painted lip.
+    const hull = [];
+    function station(z,w,h,f,y=.145,flare=0) {
+      const shoulder = f-.064;
+      hull.push([[0,h,z],[.48*w,h-.012,z],[.68*w,(h+f)*.5,z],
+        [.81*w,f,z],[.91*w,f-.009,z],[.972*w,f-.031,z],[w,shoulder,z],
+        [w-.012,shoulder*.73+y*.27,z],[w-.052+flare,shoulder*.22+y*.78,z],
+        [w-.035+flare,y+.018,z],[w-.043+flare,y,z],[inside-.04,y,z],[0,.125,z]]);
     }
-    decal(hull,4);
-    for (const end of [hull[0], hull.at(-1)]) {
-      for (let i = 1; i < end.length-1; i++) panel(black,end[0],end[i],end[i+1]);
+    function arch(z,w,h,f,slope) {
+      const steps = segments/2;
+      for (let i=0;i<=steps;i++) {
+        const angle = Math.PI*(i/steps-.5);
+        const dz = (radius+.045)*Math.sin(angle);
+        station(z+dz,w-.04*Math.sin(angle)**2,h+slope*dz,
+          f-.06*Math.sin(angle)**2,radius+(radius+.045)*Math.cos(angle),.06);
+      }
     }
-    panel(carbon,[0,.15,-2.3],[.92,.15,-2.3],[.97,.14,-1.88],[0,.14,-1.88]);
-    panel(paint,[0,.43,-2.3],[.78,.46,-2.3],[.77,.32,-2.3],[0,.36,-2.3]);
-    panel(0xdfffff,[.39,.47,-2.29],[.78,.49,-2.29],[.9,.65,-2.02],[.72,.57,-2.17]);
-    panel(black,[.96,.61,.2],[1.018,.73,.93],[.99,.26,.92],[.96,.34,.6]);
-    panel(light,[.97,.16,-1],[.96,.22,.48],[1.03,.39,.98],[1.04,.14,.98]);
+    station(-2.3,.79,.455,.475);
+    station(-2.21,.9,.49,.54);
+    station(-2.05,.972,.55,.665);
+    station(-1.85,1.005,.616,.797,.145,.046);
+    arch(-axle,1.052,.674,.874,.13);
+    station(-.99,1.008,.73,.816,.145,.046);
+    station(-.76,.986,.753,.826);
+    station(-.3,.952,.77,.83);
+    station(.18,.948,.784,.841);
+    station(.56,.984,.8,.874);
+    station(.83,1.025,.81,.909,.145,.02);
+    station(.99,1.047,.816,.928,.145,.046);
+    arch(axle,1.09,.837,.993,.046);
+    station(1.85,1.048,.857,.93,.145,.046);
+    station(2.04,1.02,.859,.906);
+    station(2.17,.966,.875,.889);
+    for (let i=1;i<hull.length;i++) {
+      const a=hull[i-1], b=hull[i];
+      stripe(a,b);
+      strip(a,b,[paint,paint,paint,paint,paint,paint,paint,paint,shade,paint],true);
+      strip(a.slice(10),b.slice(10),[black,black]);
+    }
+    decal(hull,7);
+    const nose=hull[0];
+    for (let i=1;i<nose.length-1;i++) panel(black,nose[0],nose[i],nose[i+1]);
+    panel(carbon,[0,.15,-2.32],[.89,.15,-2.32],[.99,.14,-1.88],[0,.14,-1.88]);
+    panel(paint,[0,.456,-2.302],[.79,.475,-2.302],[.77,.32,-2.302],[0,.36,-2.302]);
+    panel(glass,[.39,.45,-2.31],[.8,.47,-2.31],[.9,.65,-2.04],[.63,.564,-2.12]);
+    panel(0xdfffff,[.42,.46,-2.313],[.8,.48,-2.313],[.86,.555,-2.22],[.76,.503,-2.28]);
+    panel(carbon,[.942,.145,-.99],[.971,.218,-.88],[1.06,.268,.98],[1.05,.125,.98]);
+    panel(black,[.952,.61,.21],[1.045,.746,.938],[1.037,.31,.91],[.986,.36,.59]);
 
-    // Wraparound canopy with a narrow painted roof rail and split rear glass.
+    // Fastback: crowned roof, continuous glass and widening rear buttresses.
     const canopy = [
-      [-1.14,.72,.69,.8,.68], [-.34,.55,1.27,.82,.76],
-      [-.15,.53,1.32,.83,.77], [.42,.51,1.31,.84,.79],
-      [.6,.5,1.26,.83,.8], [1.6,.62,.82,.79,.8]
-    ].map(([z,w,h,s,y]) => [[0,h,z],[w-.05,h-.03,z],[w,h-.055,z],[s,y,z]]);
-    strip(canopy[0],canopy[1],[0x365779,light,0x203653],true);
-    strip(canopy[1],canopy[2],[light,pearl,0x446583],true);
-    stripe(canopy[2],canopy[3]);
-    strip(canopy[2],canopy[3],[paint,light,0x16243e],true);
-    strip(canopy[3],canopy[4],[shade,paint,black],true);
-    strip(canopy[4],canopy[5],[0x142440,light,shade],true);
-    for (let i = 0; i < 5; i++) {
-      const z = .69 + i*.16, h = 1.26 - (z-.6)*.44;
-      const w = .43 + i*.018;
-      panel(i ? steel : silver,[0,h+.012,z],[w,h-.012,z],[w,h-.03,z+.065],[0,h-.007,z+.065]);
-      panel(black,[0,h-.007,z+.065],[w,h-.03,z+.065],[w,h-.06,z+.065],[0,h-.04,z+.065]);
+      [-1.19,.68,.697,.78,.68],[-.95,.641,.883,.81,.766],
+      [-.62,.589,1.108,.822,.795],[-.39,.552,1.235,.816,.806],
+      [-.23,.539,1.285,.806,.81],[.06,.531,1.308,.8,.815],
+      [.35,.526,1.297,.792,.822],[.56,.52,1.258,.79,.835],
+      [.79,.516,1.188,.797,.85],[1.1,.534,1.068,.82,.866],
+      [1.42,.562,.938,.845,.882],[1.74,.595,.838,.84,.84]
+    ].map(([z,w,h,s,y]) => [[0,h,z],[w*.61,h-.009,z],[w-.045,h-.032,z],
+      [w,h-.058,z],[(w+s)*.5+.017,(h+y)*.5-.034,z],[s,y,z]]);
+    for (let i=1;i<canopy.length;i++) {
+      const a=canopy[i-1], b=canopy[i];
+      const top=i<=3 || i>7 ? glass : paint;
+      const side=i<=3 || i===7 ? black : i>7 ? paint : glass;
+      if (top===paint) stripe(a,b);
+      strip(a,b,[top,top,paint],true);
+      strip(a.slice(3),b.slice(3),[side,side],true);
     }
 
-    // Tail fascia, double chevron LEDs, diffuser and central rain light.
-    const tail = [
-      [[0,.83,2.2],[.76,.86,2.2],[.96,.8,2.2]],
-      [[0,.74,2.26],[.75,.78,2.26],[.96,.76,2.23]],
-      [[0,.53,2.24],[.69,.54,2.24],[.96,.48,2.22]],
-      [[0,.47,2.28],[.7,.48,2.28],[.94,.39,2.26]],
-      [[0,.17,2.3],[.64,.17,2.3],[.91,.19,2.27]]
-    ];
-    strip(tail[0],tail[1],[light,paint]);
-    strip(tail[1],tail[2],[black,carbon]);
-    strip(tail[2],tail[3],[paint,shade]);
-    strip(tail[3],tail[4],[carbon,deep]);
-    panel(0xff1344,[.08,.69,2.27],[.93,.75,2.27],[.83,.67,2.27],[.26,.64,2.27],lamps);
-    panel(0xff9b99,[.17,.68,2.272],[.9,.735,2.272],[.82,.71,2.272]);
-    panel(0xff1841,[.93,.75,2.27],[.89,.57,2.27],[.66,.58,2.27],[.82,.62,2.27],lamps);
-    panel(0xff2542,[0,.27,2.3],[.095,.27,2.3],[.07,.22,2.3],[0,.22,2.3],lamps);
-    for (const x of [.16,.29,.74,.84]) {
-      panel(black,[x,.16,2.3],[x+.052,.16,2.3],[x+.015,.41,2.29]);
+    // Roll the deck over a recessed lamp band. Each column follows the
+    // same section around the corners, including the lens and its reveal.
+    pipeX=.59; pipeY=.294; pipeSize=.122;
+    const deck=hull.at(-1);
+    let previous;
+    for (const point of deck.slice(0,7)) {
+      const x=point[0], t=x/.966, wrap=t**4;
+      const at=(y,depth,inset=0)=>[x-inset*t,y+.043*t*t,depth-.035*wrap];
+      const section=[point,at(.82,2.26),at(.77,2.28),at(.748,2.264),
+        at(.725,2.223,.012),at(.68,2.23,.012),at(.646,2.231,.012),
+        at(.579,2.22,.012),at(.548,2.274),at(.486,2.286),
+        at(.39,2.263,.022),at(.33,2.22,.05),at(.148,2.207,.068)];
+      if (previous) {
+        strip(previous,section,[paint,paint,shade],true);
+        strip(previous.slice(3),section.slice(3),[black,carbon,x<.5 ? brakeStrip : red,black,deep]);
+        strip(previous.slice(8),section.slice(8),[paint,paint,shade,carbon],true);
+        if (x>.5) panel(0xa40915,previous[6],section[6],at(.615,2.232,.012),
+          [previous[6][0],previous[6][1]-.031,previous[6][2]+.001]);
+      }
+      previous=section;
     }
-
+    const corner=[...previous,...deck.slice(7,11).reverse()];
+    for (let i=1;i<corner.length;i++) panel(i>11 ? carbon : paint,
+      [.975,.475,2.165],corner[i-1],corner[i]);
+    panel(carbon,deck[10],previous.at(-1),[0,.148,2.207],deck[12]);
+    panel(black,[0,.15,2.31],[.84,.15,2.27],[.75,.366,2.231],[0,.366,2.246]);
+    panel(red,[0,.245,2.29],[.087,.245,2.29],[.072,.214,2.3],[0,.214,2.3]);
     if (level > 0) {
       // Brisa: stalks, sculpted mirror shells and reflective inserts.
       tube([.79,.84,-.53],[1.035,.97,-.45],.024,carbon);
@@ -295,17 +327,21 @@ export function car(T, color, index = 0, level = 1, style = {}) {
       strip(inner,outer,[carbon,paint,light,glass]);
       panel(shade,...outer.slice(0,4));
       panel(carbon,...inner.slice(0,4));
-      // Recessed centre vent, bridge light and vertical diffuser vanes.
-      for (let i=0;i<3;i++) bar(.04,.6,.531+i*.031,.545+i*.031,2.241,2.264,carbon,steel);
-      panel(brakeStrip,[0,.76,2.267],[.25,.77,2.267],[.25,.79,2.267],[0,.78,2.267]);
-      for(const x of [.15,.29,.75,.84]) {
-        panel(carbon,[x,.13,2.35],[x,.16,2.19],[x,.42,2.285],[x,.29,2.35]);
-        bar(x,x+.018,.13,.29,2.29,2.35,steel,carbon);
+      for (let i=0;i<2;i++) {
+        const y=.586+i*.027;
+        panel(steel,[0,y,2.236],[.57,y+.014,2.234],[.57,y+.021,2.234],[0,y+.007,2.236]);
+      }
+      for (const x of [.132,.31,.78]) {
+        panel(carbon,[x,.124,2.335],[x,.152,2.16],[x,.361,2.247],[x,.245,2.335]);
+        bar(x,x+.014,.124,.245,2.29,2.335,black,carbon);
       }
     }
     if (style.wing) return;
     // Swept carbon wing, twin pylons and upturned tips.
-    panel(black,[.43,.81,1.77],[.5,.81,1.93],[.57,1.08,2.04],[.51,1.08,1.94]);
+    // Give the wing supports thickness even from an oblique chase camera.
+    const foot=[[.43,.81,1.77],[.5,.81,1.93],[.54,.81,1.93],[.47,.81,1.77],[.43,.81,1.77]];
+    const mount=[[.51,1.08,1.94],[.57,1.08,2.04],[.61,1.08,2.04],[.55,1.08,1.94],[.51,1.08,1.94]];
+    strip(foot,mount,[black,carbon,black,carbon]);
     strip([[0,1.045,1.91],[.78,1.08,1.79],[1,1.14,1.77]],
           [[0,1.08,2.14],[.78,1.11,2.07],[1,1.17,2.04]],[carbon,paint]);
     panel(black,[0,1.08,2.14],[.78,1.11,2.07],[.78,1.06,2.07],[0,1.03,2.14]);

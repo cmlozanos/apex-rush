@@ -130,3 +130,5 @@ Simulación a 60 pasos/s, sin piezas. No son medidas de coches reales. Frente a 
 Evidencia: `node tests/physics.cjs`, `node tests/offroad.cjs`, `node --experimental-default-type=module tests/<nombre>.mjs` para `events`, `balance`, `disciplines` y `dunes`. Pasan 100 fases, seis licencias, 16 eventos de pista y tres copas. Victorias automáticas sin intervenir / con trazada interior (e impulso en arcade) antes y después: Dakar 5/15 y 11/15, Fórmula 2/6 y 6/6, kart 0/3 y 3/3, urbano 3/9 y 9/9, copa 3/9 y 7/9. No se ha medido la dificultad con niños.
 
 `node tests/offroad-browser.cjs` y `node tests/graphics.cjs` en Chromium 151 de escritorio sobre `/prototype/`: salida y recuperación por gestos offline, perfiles, modelos y reserva 102 → 103 % con impulso. `python3 tools/bundle.py` verifica la huella local. Sin tablet física, paquete Pages ni promoción en esta revisión.
+
+[Pendientes y revisión del Brisa GT en LOCAL](grades/README.md)

@@ -45,7 +45,7 @@ export function point(d,lateral=0,up=0,branch=0){
 }
 // Asphalt, kerb, rail and foundation, in track order.
 const surfaces=[
-  [0x383b52,0xff535a,0x69ecff,0x149fae],
+  [0x494949,0xad3731,0xbdc2c0,0x149fae],
   [0x242043,0xf437ae,0x44fbff,0x121329],
   [0x493739,0xf89a35,0xffde78,0xbd6343],
   [0x435771,0x278ddc,0xbdfaff,0x88bdde],
@@ -76,7 +76,7 @@ export function world(scene,index=0,drag=false,series){
     }
   }
   const [road,kerb,rail,floor]=raid?[0xe0a763,0xef5728,0xffdc57,0xce884a]:
-    kart?[0x343849,0xffb91f,0x18ced1,0x72ac61]:closed?[0x40434c,0xe53936,0xffffff,0x65a156]:surfaces[theme];
+    kart?[0x434544,0xffb91f,0x18ced1,0x72ac61]:closed?[0x464749,0xcc372e,0xffffff,0x65a156]:surfaces[theme];
   const shade=new T.Color(road).multiplyScalar(.91);
   const material=surfaceMaterial(T,theme,series,index===0&&!drag&&!series);
   // Keep the complete deck and silhouettes; batch optional detail independently.
@@ -166,8 +166,15 @@ export function world(scene,index=0,drag=false,series){
       const rib=leaf(.48,lift,0),tip=leaf(1,lift*.7-1.8,0);
       for(const side of [-1,1]){
         const edge=leaf(.53,lift-.42,side*.59),end=leaf(.81,lift*.8-.97,side*.31);
-        const color=side<0?0x156454:j%2?0x4db454:0x239172;
+        const color=side<0?0x31402a:j%2?0x8e9b48:0x5f712d;
         tri(crown,rib,edge,color);quad(rib,tip,end,edge,color);
+        if(j>=5){
+          // Split the drooping tips into separate pinnae in the near LOD.
+          for(let k=0;k<5;k++){
+            const t=k/5,a=edge.clone().lerp(end,t),b=edge.clone().lerp(end,t+.17);
+            tri(a,b,leaf(.64+t*.34,lift*(.69-.12*t)-.9-t,side*(.98-.49*t)),color);
+          }
+        }
       }
     }
     target=base;
@@ -421,7 +428,7 @@ export function world(scene,index=0,drag=false,series){
           if(d%20===0)band(-5,6.9,5,6.9,rail);
         }
       }else{
-        band(6.6,0,15,-.45,side>0?0xffce91:0x469876);
+        band(6.6,0,15,-.45,side>0?0xcbad83:0x77835b);
         if(side>0){
           // A shallow shelf below the beach breaks into surf at sea level.
           band(15,-.45,24,-6,0xf2b87d);
@@ -444,8 +451,13 @@ export function world(scene,index=0,drag=false,series){
           }
           if(d%15===0){
             const bush=at(9+size*2);
-            profile(bush,8,[[-.65,2.4],[.37+size,1.75,0x378252,0x124332],
-              [.7+size,.95,0x549831,0x346230],[.91+size,0,0x91b945,0x418540]],wave,.32);
+            // Overlapping crowns rather than a single pointed mound.
+            for(let j=-1;j<=1;j++){
+              const scale=.68+.22*Math.cos(d+4*j);
+              profile((u,y,t)=>bush(u+j*.75,y,t+j*1.12),7,
+                [[-.85,1.35],[.26*scale,1.23,0x42552d,0x243125],
+                 [scale, .87,0x667831,0x394826],[scale*1.32,0,0x899346,0x526332]],wave+j,.16);
+            }
           }
           target=base;
         }
@@ -453,11 +465,13 @@ export function world(scene,index=0,drag=false,series){
       }
       if(d%60===0&&(side<0||section%3===0)){
         const h=12+37*size;
-        profile(at(side<0?49:84),7,[[-32,29],[h*.7,18,0xd88767,0x82556a],
-          [h*.77,17,0xffca88,0xd58773],[h,0,0x429c75,0x216771,6]],wave,.16);
+        profile(at(side<0?49:84),11,[[-32,29],[h*.19,23,0x79624f,0x4a4741],
+          [h*.43,19,0x9f8167,0x695d50],[h*.52,18,0x856a53,0x574b41],
+          [h*.74,16,0xaf9679,0x746355],[h*.81,13,0x737949,0x505634],
+          [h,0,0x647044,0x414630,6]],wave,.24);
         target=detail;
-        profile(at(side<0?27:57),6,[[-32,9],[1,6,0xbe7856,0x704860],
-          [h*.31,3,0xffaf72,0xb77059],[h*.34,0,0x52984c,0x285f50]],wave,.21);
+        profile(at(side<0?27:57),6,[[-32,9],[1,6,0x977655,0x534f46],
+          [h*.31,3,0xc7ac85,0x826c50],[h*.34,0,0x707343,0x445236]],wave,.21);
         target=base;
       }
     }else if(theme===1){ // Neon City: stepped skyline and elevated cross streets.
@@ -717,7 +731,14 @@ export function world(scene,index=0,drag=false,series){
       }
       strip(line,edge,raid?0xffedac:0xfffadd,0);strip(edge,6.6,raid?soil[2]:stripe,raid?2:0);
       if(raid)continue;
-      wall(6.6,0,.68,0x252c4a);wall(6.6,.68,.82,d%20?rail:0xf6faf7);
+      if(theme===0){
+        wall(6.6,0,.18,0x363a3c);
+        wall(6.6,.18,.56,0x84888a);
+        wall(6.6,.56,.62,0x353c42);
+        wall(6.6,.62,.82,rail);
+      }else{
+        wall(6.6,0,.68,0x252c4a);wall(6.6,.68,.82,d%20?rail:0xf6faf7);
+      }
     }
     if(!raid&&!closed&&d%30===0&&Math.sign(Drive.curve(d))===-side){
       const sign=(u,y,t=0)=>point(d+t,side*(offset(d)+u),y);

@@ -79,6 +79,7 @@ export function surfaceMaterial(T,theme,series,coast=false){
     const vars=`varying vec3 vSurface;varying float vDistance;\n`;
     shader.vertexShader=vars+'attribute vec3 roadCoord;\n'+shader.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
       vSurface=roadCoord;
+      if(roadCoord.z<.5)vSurface.xy=position.xz+position.y*vec2(.42,1.);
       vDistance=length(cameraPosition-position);
       if(roadCoord.z<.5){
         float facing=dot(normal,vec3(.35,.22,-.91));
@@ -93,14 +94,21 @@ export function surfaceMaterial(T,theme,series,coast=false){
       float kind=vSurface.z;
       float nearMix=1.-smoothstep(12.,95.,vDistance);
       vec3 base=diffuseColor.rgb;
-      if(kind>.5&&kind<1.5){
+      if(kind<.5){
+        // World-space mottling on stone, verges, concrete and foliage.
+        if(tier>.5){
+          vec4 grain=texture2D(grainMap,p*.068);
+          float stain=texture2D(grainMap,p*.011).g;
+          base*=clamp(.93+.9*(stain-.5)+nearMix*(.55*(grain.r-.5)+.8*(grain.g-.5)),.41,1.44);
+        }
+      }else if(kind<1.5){
         float side=abs(p.x);
         vec4 grit=texture2D(grainMap,p*.19);
         float coarse=texture2D(grainMap,p*vec2(.083,.019)).g;
         float groove=abs(fract((p.x+.14*(coarse-.5))/4.)-.5);
         float wear=1.-smoothstep(.028,.14,abs(groove-.22));
         float seam=1.-smoothstep(.003,.009,abs(fract(p.y*.085+grit.g*.013)-.5));
-        float value=.93+.72*(grit.r-.5)+.52*(coarse-.5)-.17*wear-.11*seam+.18*grit.a;
+        float value=.91+.82*(grit.r-.5)+.62*(coarse-.5)-.29*wear-.11*seam+.18*grit.a;
         if(tier>.5)value+=.28*(texture2D(grainMap,p*.48).r-.5);
         base*=mix(.89,value,nearMix)*(1.-.4*smoothstep(4.9,6.5,side));
         base+=vec3(.035,.043,.066)*(1.-nearMix);
@@ -116,7 +124,7 @@ export function surfaceMaterial(T,theme,series,coast=false){
         #endif
         // Darker shoulder and soft guardrail occlusion, aligned with the road.
         float border=1.-smoothstep(0.,1.65,6.6-side);
-        base*=1.-.35*border;
+        base*=1.-.55*border;
         if(neon>.5){
           vec3 tint=mix(vec3(.01,.45,1.),vec3(1.,.008,.38),smoothstep(-.3,.3,p.x));
           float band=smoothstep(.21,.74,coarse)*(.45+grit.r);

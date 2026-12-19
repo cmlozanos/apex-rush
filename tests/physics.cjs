@@ -344,8 +344,10 @@ function drafting(assisted, gap = 8) {
 for (const assisted of [true, false]) {
   const gas = { gas: true };
   for (const [gap, rate] of [[4.9, 0], [5, .18], [9.99, .18], [10, .12], [19.99, .12], [20, .06], [35, .06], [35.01, 0], [-8, 0]]) {
+    Drive.setTrack(0,true); // Exact thresholds require equal grade at both cars.
     const s = drafting(assisted, gap);
     ticks(s, 1, gas);
+    Drive.setTrack(0);
     assert.equal(s.draftRate, rate, `gap ${gap}, assisted ${assisted}`);
     assert.equal(s.draftTarget, rate ? 0 : -1);
     assert.equal(s.nitro, rate * dt);
@@ -450,6 +452,7 @@ for (const assisted of [true, false]) {
     assert.ok(wake.nitro > 1);
     assert.equal(wake.nitro < 3 + 0.18 * dt, mode !== 0);
   }
+  Drive.setTrack(0,true); // Isolate drag from gravity on the flat strip.
   const last = drafting(assisted);
   Object.assign(last, { nitro: 0.001, boost: 2 });
   ticks(last, 1, gas);
@@ -470,6 +473,7 @@ for (const assisted of [true, false]) {
     if (i === 1) assert.ok(speed - last.v < 0.01);
   }
   assert.ok(last.boostTail < 0.01 && last.v > 70 && last.v < 74);
+  Drive.setTrack(0);
 }
 for (const charge of [0.999, 1.6]) {
   const expected = Math.max(1, charge);
@@ -502,10 +506,12 @@ for (const assisted of [true, false]) {
   ticks(s, 12, { gas: true });
   assert.ok(s.nitro < 1 && Math.abs(s.nitro - (reserve - 0.4 * 12 * dt)) < 1e-10);
   assert.equal(s.boost, 4);
+  Drive.setTrack(0,true);
   const braking = drafting(assisted);
   ticks(braking, 1, { gas: true, brake: true, nitro: true });
   assert.equal(braking.boost, 0);
   assert.equal(braking.v, 48 - 24 * dt);
+  Drive.setTrack(0);
 }
 
 // Full normal boost at speed, then three seconds of uninterrupted throttle.

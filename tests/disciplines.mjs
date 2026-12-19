@@ -108,3 +108,27 @@ for(let i=0;i<150&&!rival.flight;i++)Drive.step(field,{},1/60);
 assert.ok(rival.flight);
 const takeoff=rival.v;
 Drive.step(field,{},1/60);assert.equal(rival.v,takeoff);
+
+// Identical throttle on opposite grades. The drag strip is the flat control.
+function gradeRun(series,model,d,help,input,v=15){
+  Drive.setTrack(0,series==='drag',series==='drag'?'':series);
+  const s=Drive.create(help,model,{count:0});
+  Object.assign(s,{v,d});
+  Drive.step(s,input,1/60);
+  return s.v;
+}
+for(const help of [false,true]){
+  for(const input of [{gas:true},{gas:true,nitro:true},{brake:true}]){
+    const up=gradeRun('',0,50,help,input),flat=gradeRun('drag',0,50,help,input);
+    const down=gradeRun('',0,450,help,input);
+    assert.ok(up<flat&&flat<down,`grade response ${up}, ${flat}, ${down}`);
+  }
+}
+for(const d of [50,450]){
+  assert.equal(gradeRun('',0,d,false,{},0),0);
+  assert.equal(gradeRun('',0,d,true,{brake:true},0),0);
+}
+for(const [series,model,up,down] of [['formula',14,188,2212],['kart',19,70,225],['raid',16,50,178],['street',0,50,450]]){
+  // Stay on the same material and below cruise to isolate engine response.
+  assert.ok(gradeRun(series,model,up,false,{gas:true})<gradeRun(series,model,down,false,{gas:true}),series);
+}

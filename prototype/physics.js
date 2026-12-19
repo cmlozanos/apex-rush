@@ -311,9 +311,8 @@
       (1 + (car.tuning?.suspension ?? 0) * .3);
     const grip = ((fl[4]+fr[4])* .32 + (rl[4]+rr[4])* .18 + traction) *
       (1 + load) * (.35 + .65 * front);
-    const slope = series === 'raid' ? Math.max(0, height(car.d+1)-height(car.d)) : 0;
-    return { grip: grip * (1 - slope*2), rough, pace, pull, rearSlip: Math.max(0,front-rear),
-      speed: (type === 0 ? (m === 15 ? 19.5 : 20) : m === 19 ? -20 : (cars[m].speed-75)*.04) - slope*25 - rough*3 };
+    return { grip, rough, pace, pull, rearSlip: Math.max(0,front-rear),
+      speed: (type === 0 ? (m === 15 ? 19.5 : 20) : m === 19 ? -20 : (cars[m].speed-75)*.04) - rough*3 };
   }
 
   function rockX(d, side) {
@@ -350,6 +349,25 @@
   function resistance(car, feel, target, dt) {
     if (car.air || car.v <= target) return;
     car.v -= Math.min(car.v-target, (1-feel.pace)*19*dt);
+  }
+
+  // Signed grade along the wheelbase. Extend a ramp's tangent at the lip:
+  // sampling the road beyond it would turn the drop into a downhill boost.
+  function gravity(car) {
+    if (straight || car.flight) return 0;
+    const axle = cars[car.model].axle, reach = axle * Math.cos(car.yaw || 0);
+    let rise = height(car.d + reach) - height(car.d - reach);
+    if (ramp(car.d,car.x)) {
+      const foot = car.x > 0 ? layout.first : layout.second;
+      rise += 2 * reach * ramp(foot + 30,car.x) / 30;
+    }
+    return -9.81 * rise / Math.hypot(2 * axle,rise);
+  }
+
+  // Adjust equilibrium too, or the speed controller cancels gravity at cruise.
+  // 0.55 seconds of grade in arcade/raid; linearized quadratic drag on circuits.
+  function hillPace(pace, g, thrust) {
+    return pace + g * (circuit() ? pace / (2 * thrust) : .55);
   }
 
   // Shorter path on the inside of a bend, longer on the outside.
@@ -518,15 +536,17 @@
         base = pace + (level-6)*.16 - (1-skill)*4;
       } else if (series === 'street') base = 49.2 + (level-3)*.4 + (skill-.8)*4;
       else base = (series === 'cup' ? 41.5 : 40) + level*.94 + (skill-.8)*4;
+      const g = gravity(r);
       const pace = (base + feel.speed + (stats.speed - 75) * (quick ? .012 : .035) + routeSpeed(r) - 400 * Math.abs(curve(r.d)) / feel.grip) * feel.pace;
       const accel = quick ? 8.5 + stats.accel / 50 : openCourse() ? 10.5 + level*.22 + (stats.accel-75)*.1 : 7 + level*.33 + stats.accel/50;
+      const cruise = hillPace(pace, g, accel * feel.grip);
       if (r.crash) r.yaw *= 1-6*dt;
       else if (r.boost) {
-        r.v += 6.3 * feel.grip * (thrust[r.boost] + (stats.nitro - 75) * 0.002) * dt;
+        r.v += (6.3 * feel.grip * (thrust[r.boost] + (stats.nitro - 75) * 0.002) + g) * dt;
       } else {
-        r.v += clamp((r.mistake ? pace * 0.72 : pace) - r.v, -12 * feel.grip * dt, accel * feel.grip * dt);
+        r.v += clamp((r.mistake ? cruise * 0.72 : cruise) - r.v, (-12 * feel.grip + g) * dt, (accel * feel.grip + g) * dt);
       }
-      resistance(r, feel, pace, dt);
+      resistance(r, feel, cruise, dt);
       travel(r, dt);
       if (circuit() && r.d >= layout.length*layout.laps) {
         r.finishTime = s.time + dt*(layout.length*layout.laps-previous)/(r.d-previous);
@@ -683,9 +703,11 @@
       const setup = s.tuning;
       const feel = handling(s);
       const cornerLoss = 400 * bend * (1 + (75 - stats.grip) / 150 - setup.aero * 0.1) / feel.grip;
-      const cruise = (50 + setup.gear * 1.2 + (stats.speed - 75) * 0.035 - cornerLoss + routeSpeed(s) + feel.speed) * feel.pace;
-      let target = cruise;
+      const pace = (50 + setup.gear * 1.2 + (stats.speed - 75) * 0.035 - cornerLoss + routeSpeed(s) + feel.speed) * feel.pace;
       let acceleration = (12 + setup.engine + setup.weight * 0.5 + (stats.accel - 75) * 0.1) * feel.grip;
+      const g = gravity(s);
+      const cruise = hillPace(pace, g, acceleration);
+      let target = cruise;
       // With gas held, blend drag back in and ease toward cruise from above.
       if (input.brake || (!s.assisted && !input.gas)) s.momentum = 0;
       const drag = 1 - Math.max(s.boostTail, s.momentum);
@@ -704,10 +726,12 @@
       // Boost adds thrust, not a target speed. Keep the momentum when it runs out.
       if (s.boost) {
         const power = thrust[s.boost] + setup.turbo * 0.08 + (stats.nitro - 75) * 0.002;
-        acceleration = s.v < cruise ? 20 + setup.engine + setup.turbo + (stats.accel - 75) * 0.05 : (s.assisted ? 6.8 : 6.3) * power;
-        s.v += acceleration * feel.grip * dt;
+        acceleration = s.v < pace ? 20 + setup.engine + setup.turbo + (stats.accel - 75) * 0.05 : (s.assisted ? 6.8 : 6.3) * power;
+        s.v += (acceleration * feel.grip + g) * dt;
       } else {
-        s.v += clamp(target - s.v, -braking * dt, acceleration * dt);
+        // Fade resistance and grade together while the boost impulse tails off.
+        const decel = braking - g * (input.brake || target === 0 ? 1 : drag * drag);
+        s.v += clamp(target - s.v, -Math.max(0,decel) * dt, (acceleration + g) * dt);
       }
       if (!input.brake) resistance(s, feel, cruise, dt);
       steer(s, turn, dt, feel);
