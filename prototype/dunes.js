@@ -1,3 +1,4 @@
+import {contactShadow,duneMaterial} from './surfaces.js';
 import * as T from './three.module.js';
 import {car} from './car.js';
 
@@ -35,7 +36,7 @@ function rock(i,j){
 function terrain(group){
   const indices=[],tiles=[],stone=new T.DodecahedronGeometry();
   const facets=stone.attributes.position;
-  const material=new T.MeshBasicMaterial({vertexColors:true});
+  const material=duneMaterial(T);
   for(let j=0;j<cells;j++)for(let i=0;i<cells;i++){
     const k=j*stride+i;
     indices.push(k,k+stride,k+1,k+1,k+stride,k+stride+1);
@@ -94,6 +95,10 @@ function sand(group,s,{axle,half}){
   marks.setAttribute('position',lines);dust.setAttribute('position',points);
   const tracks=new T.Mesh(marks,new T.MeshBasicMaterial({color:0x803813,side:T.DoubleSide,transparent:true,opacity:.37,depthWrite:false}));
   const spray=new T.Points(dust,new T.PointsMaterial({color:0xffdf99,size:.14,transparent:true,opacity:.55,depthWrite:false}));
+  spray.material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      diffuseColor.a*=1.-smoothstep(.1,.5,length(gl_PointCoord-.5));`);
+  };
   tracks.frustumCulled=spray.frustumCulled=false;group.add(tracks,spray);
   const history=Array.from({length:count},()=>({time:-Infinity,edges:Array.from({length:4},()=>new T.Vector3())}));
   let next=0,last,used=0;
@@ -119,6 +124,7 @@ function sand(group,s,{axle,half}){
   }
   function draw(level,motion){
     spray.visible=motion;
+    spray.material.size=level===0?.15:.37;
     if(!motion)return;
     let n=0;
     for(const h of history){
@@ -139,8 +145,8 @@ export function dunes(group,model,paint,style,help){
   const stats=Drive.cars[model];
   const state={v:0,time:0,rollover:false,air:0,x:0,z:0,heading:0};
   const s=state,tiles=terrain(group),effects=sand(group,s,stats),variants=[];
-  const shadow=new T.Mesh(new T.CircleGeometry(1,20).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x421e16,transparent:true,depthWrite:false}));
-  shadow.scale.set(1.25,1,2.4);group.add(shadow);
+  const shadow=contactShadow(T,model);
+  group.add(shadow);
   let wheelMetres=0;
   let vertical=0,side=0,steer=0,roll=0,rollTime=0,braking=false;
   let pitch=0,bank=0,ground=0,obstacle,cameraRock;
@@ -217,7 +223,7 @@ export function dunes(group,model,paint,style,help){
     const steps=Math.ceil(dt*60);
     for(let i=0;i<steps;i++)tick(input,dt/steps);
   }
-  function draw(camera,level,motion){
+  function draw(camera,level,motion,light){
     tiles(s.x,s.z);effects.draw(level,motion);
     if(!variants[level]){
       variants[level]=car(T,paint,model,level,style);
@@ -225,6 +231,7 @@ export function dunes(group,model,paint,style,help){
     }
     const body=variants[level];
     variants.forEach(v=>v.visible=v===body);
+    if(light)body.userData.setEnvironment(light.high,light.low,light.sun);
     body.userData.setWheels(wheelMetres,steer);
     body.userData.setBrake(braking);
     const angle=roll*2*Math.PI*clamp(rollTime/1.45,0,1);
@@ -232,7 +239,7 @@ export function dunes(group,model,paint,style,help){
     body.position.set(s.x,ground+.055+s.air+.87*(1-Math.cos(angle)),s.z);
     body.rotation.set(tilt,-s.heading,bank/(1+s.air)+angle,'YXZ');
     shadow.position.set(s.x,ground+.065,s.z);shadow.rotation.set(pitch,-s.heading,bank,'YXZ');
-    shadow.material.opacity=.48/(1+.32*s.air);
+    shadow.material.uniforms.lift.value=s.air;
     const sin=Math.sin(s.heading),cos=Math.cos(s.heading),back=8.6+(motion?Math.abs(s.v)*.04:0);
     const x=s.x-back*sin,z=s.z+back*cos;
     // Raise the chase camera if a boulder sits between it and the car.

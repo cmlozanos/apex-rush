@@ -7,12 +7,25 @@ import {quality} from '../prototype/quality.js';
 globalThis.window=globalThis;
 await import('../prototype/physics.js');
 let triangles=0;
+const surfaces=new Set();
 function inspect(root,label){
   const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
   root.traverse(({geometry:g})=>{
     if(!g)return;
     for(const attribute of Object.values(g.attributes))assert.ok(attribute.array.every(Number.isFinite),label);
     const pos=g.attributes.position,indices=g.index?.array;
+    if(g.attributes.roadCoord){
+      const {roadCoord,normal}=g.attributes;
+      assert.equal(roadCoord.count,pos.count);assert.equal(normal.count,pos.count);
+      assert.ok(indices instanceof Uint16Array, label+' must fit WebGL 1 indices');
+      for(let i=0;i<indices.length;i+=3){
+        const kind=roadCoord.getZ(indices[i]);
+        surfaces.add(kind);
+        assert.equal(kind,roadCoord.getZ(indices[i+1]));
+        assert.equal(kind,roadCoord.getZ(indices[i+2]));
+        if(kind===1||kind===2)assert.ok(normal.getY(indices[i])>0,label+' road normal');
+      }
+    }
     function read(p,i){return p.fromBufferAttribute(pos,indices?indices[i]:i);}
     for(let i=0;i<(indices?.length??pos.count);i+=3){
       read(a,i);read(b,i+1);read(c,i+2);
@@ -75,6 +88,7 @@ for(let n=0;n<33;n++){
     update(d,3);assert.ok(root.children.filter(o=>o.visible).length>=low);
   }
 }
+assert.deepEqual([...surfaces].sort(),[0,1,2,3,4,5]);
 const ride=suspension(),ground={lift:0};
 ride({time:1,flight:1,air:2},ground);
 assert.ok(ride({time:1.1,flight:0,air:0},ground)<0);

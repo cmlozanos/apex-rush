@@ -13,7 +13,10 @@ export function edges(T,renderer){
         float y=light(texture2D(image,v+dy).rgb)-light(texture2D(image,v-dy).rgb);
         vec2 tangent=vec2(-y,x)*pixel*.9/max(.01,max(abs(x),abs(y)));
         vec3 filtered=.5*(texture2D(image,v+tangent).rgb+texture2D(image,v-tangent).rgb);
-        gl_FragColor=vec4(mix(c,filtered,.68*smoothstep(.05,.22,length(vec2(x,y)))),1.);
+        // Soft shoulder for bright paint and signs, with no extra texture pass.
+        vec3 result=mix(c,filtered,.68*smoothstep(.05,.22,length(vec2(x,y))));
+        result+=max(filtered-vec3(.65),vec3(0.))*.15;
+        gl_FragColor=vec4(result,1.);
         #include <colorspace_fragment>
       }`});
   scene.add(new T.Mesh(new T.PlaneGeometry(2,2),material));

@@ -47,6 +47,9 @@ const {chromium}=require('playwright');
     await p.tap('#home');await p.tap('#raid');await p.tap('#goManual');
     for(const [width,height] of [[600,320],[800,480],[960,540],[1024,600],[1024,768],[1280,800],[1366,1024],[1920,1080],[2560,1600],[600,960],[768,1024],[800,1280],[1080,1920],[390,844]]){
       await p.setViewportSize({width,height});
+      // Chromium can deliver resize after setViewportSize resolves. Check the
+      // actual Family layout, not a mixture of two different screen sizes.
+      await p.waitForFunction(()=>document.getElementById('race').clientHeight===innerHeight);
       const conflicts=await p.evaluate(()=>{
         const map=document.getElementById('minimap').getBoundingClientRect();
         return [...document.querySelectorAll('#stats,#objective,#pause,#pad button,header')].filter(el=>{

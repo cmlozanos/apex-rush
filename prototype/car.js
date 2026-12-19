@@ -1,15 +1,71 @@
-// Analytic sky and horizon in view space. No cube map, lights or per-frame uniforms.
-function reflections(shader) {
-  shader.vertexShader = 'attribute float gloss;\n' + shader.vertexShader.replace(
+// Linear light, before Three applies output encoding and fog. The distant LOD
+// keeps the plain vertex-colour path; nearer cars share one program and batch.
+function reflections(shader,environment) {
+  Object.assign(shader.uniforms,environment);
+  const varyings = `varying vec4 vCarSurface;
+    varying vec4 vCarView;
+    varying float vTread;
+  `;
+  shader.vertexShader = varyings + 'attribute float gloss;\n' + shader.vertexShader.replace(
     '#include <project_vertex>', `#include <project_vertex>
-    vec3 n = normalize(normalMatrix * wheelNormal);
-    vec3 eye = normalize(mvPosition.xyz);
-    float sky = reflect(eye, n).y;
-    float horizon = max(0.0, 1.0 - abs(sky - 0.18) * 4.0);
-    float rim = 1.0 - abs(dot(eye, n));
-    vColor.rgb *= 1.0 + gloss * (0.30 * sky - 0.13);
-    vColor.rgb += gloss * vec3(0.49, 0.72, 1.0) *
-      (0.25 * horizon * horizon + 0.30 * rim * rim + 0.11 * max(sky, 0.0));`);
+    vec3 carNormal = inverseTransformDirection(normalMatrix * wheelNormal, viewMatrix);
+    vCarSurface = vec4(carNormal, gloss);
+    // Contact shade follows the ground, not the rolling tyre. Darken the
+    // inboard wheel faces and the recess between each arch and its tyre.
+    float height = transformed.y / wheelCentre.y;
+    float ao = mix(0.37, 1.0, smoothstep(0.0, 1.45, height));
+    float inset = abs(position.x) - wheelCentre.x;
+    vTread = inset / (1.0 - wheelCentre.x);
+    if (wheel > 0.0) {
+      ao *= mix(0.43, 1.0, smoothstep(-0.17, 0.08, inset));
+    } else {
+      vec2 arch = vec2(height - 1.0, (abs(position.z) - wheelCentre.z) / wheelCentre.y);
+      ao *= 1.0 - 0.45 * (1.0 - smoothstep(0.94, 1.34, length(arch)))
+        * smoothstep(-0.28, 0.0, inset);
+    }
+    vCarView = vec4(cameraPosition - (modelMatrix * vec4(transformed, 1.0)).xyz, ao);`);
+  shader.fragmentShader = varyings + `uniform vec3 carHigh, carLow, carSun;
+  ` + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    float finish = vCarSurface.w;
+    if (finish > 0.0) {
+      vec3 V = normalize(vCarView.xyz);
+      vec3 N = normalize(vCarSurface.xyz);
+      // Panels are double-sided and the original strips use both windings.
+      if (dot(N,V) < 0.0) N = -N;
+      vec3 R = reflect(-V,N);
+      float edge = 1.0 - clamp(dot(N,V), 0.0, 1.0);
+      float fresnel = edge * edge * edge * edge * edge;
+      float day = smoothstep(0.02, 0.72, dot(carLow, vec3(0.21,0.72,0.07)));
+      vec3 ground = vec3(0.022,0.024,0.031) + carLow * 0.075;
+      vec3 sky = mix(carLow, carHigh, smoothstep(0.0, 0.91, R.y));
+      vec3 env = mix(ground, sky, smoothstep(-0.065,0.075,R.y));
+      float belt = max(0.0, 1.0 - abs(R.y - 0.095) * 12.0);
+      env += carLow * (0.58 * belt * belt);
+      float sun = clamp(dot(R,carSun),0.0,1.0);
+      float broad = pow(sun, 12.0);
+      float coat = broad * broad;
+      coat *= coat;
+      coat *= coat;
+      vec3 key = vec3(1.0,0.93,0.81) * (0.16 + day);
+      vec3 base = diffuseColor.rgb;
+      float light = max(dot(N,carSun),0.0);
+      vec3 lit = base * (0.46 + 0.25*N.y + 0.16*carHigh + 0.53*key*light);
+      if (finish > 0.7) {
+        // Smoked glass: dark interior, bright sky at grazing incidence.
+        lit = base * 0.38 + env * (0.24 + 0.69*fresnel) + key * coat;
+      } else if (finish > 0.5) {
+        lit = base * (0.21 + 0.45*light + env*0.87) + key * (0.26*broad + coat);
+      } else if (finish > 0.2) {
+        // Tinted metallic base under a colourless, tighter clear coat.
+        lit += base * (0.32*env + 0.46*key*broad);
+        lit = mix(lit,env,0.065 + 0.61*fresnel) + 0.83*key*coat;
+      } else {
+        lit += finish * (env * (0.15 + 0.79*fresnel) + 0.46*key*broad);
+        // Two recessed channels across the road tread without subdividing it.
+        if (finish > 0.12) lit *= 0.24 + 0.76*smoothstep(0.035,0.102,abs(abs(vTread)-0.31));
+      }
+      diffuseColor.rgb = lit * vCarView.w;
+    }`);
 }
 
 // Each octal digit is a three-pixel row. No canvas, font or texture lifetime.
@@ -25,10 +81,19 @@ const glyphs = {
 // Metres, ground at y=0. The two batches use baked facet colours, independent of scene lights.
 export function car(T, color, index = 0, level = 1, style = {}) {
   const group = new T.Group();
+  const environment = {
+    carHigh:{value:new T.Color(0x518bce)}, carLow:{value:new T.Color(0xe1efff)},
+    carSun:{value:new T.Vector3(-.48,.76,-.44).normalize()}
+  };
+  group.userData.setEnvironment = (high,low,sun) => {
+    environment.carHigh.value.copy(high);
+    environment.carLow.value.copy(low);
+    environment.carSun.value.copy(sun);
+  };
   const paint = new T.Color(color);
-  const pearl = paint.clone().lerp(new T.Color(0xeaffff), 0.52);
-  const light = paint.clone().lerp(new T.Color(0xffffff), 0.18);
-  const shade = paint.clone().multiplyScalar(0.48);
+  const pearl = paint.clone().lerp(new T.Color(0xeaffff), 0.29);
+  const light = paint.clone().lerp(new T.Color(0xffffff), 0.095);
+  const shade = paint.clone().multiplyScalar(0.65);
   const deep = paint.clone().multiplyScalar(0.18);
   const black = 0x060914, carbon = 0x182039, steel = 0x526684, silver = 0xc9e5fa;
   const body = { positions: [], colors: [] };
@@ -42,7 +107,10 @@ export function car(T, color, index = 0, level = 1, style = {}) {
   const gold = 0xffb632;
   const ink = paint.r*.21 + paint.g*.72 + paint.b*.07 > .48 ? black : 0xf4faff;
   const segments = [8,16,24,32,48][level+1];
+  const cyan = 0x78faff, glass = 0x132540;
   const normals = [], gloss = [];
+  const glazing = new Set([glass,0x416588,0x142440,0x365779,0x203653,0x446583,0x16243e,0x244264,0x29466b]);
+  const rubber = 0x22242b, sidewall = 0x32343c, roadTread = 0x202229;
   const sums = new WeakMap();
   const ab = new T.Vector3(), ac = new T.Vector3(), origin = new T.Vector3();
 
@@ -82,9 +150,11 @@ export function car(T, color, index = 0, level = 1, style = {}) {
     if (color === red || color === brakeStrip) target = lamps;
     const lit = color === brakeStrip ? red : hot;
     tint.set(color);
-    const shine = color === black ? 0 : color === carbon ? .04 :
-      color === glass || color === 0x416588 || color === 0x142440 ? .85 :
-      color === steel || color === silver ? .55 : color.isColor ? .36 : .06;
+    // Zero is unlit (lettering, LEDs and the brake range appended later).
+    const shine = glazing.has(color) ? .85 :
+      color === steel || color === silver || color === gold ? .55 : color.isColor ? .36 :
+      color === roadTread ? .13 : color === rubber || color === sidewall ? .095 :
+      color === carbon ? .065 : color === black ? .018 : 0;
     triangle(target,a,b,c,shine,smooth,lit);
     if (d) triangle(target,a,c,d,shine,smooth,lit);
   }
@@ -223,7 +293,6 @@ export function car(T, color, index = 0, level = 1, style = {}) {
     panel(light,[1,1.17,1.77],[1,1.21,2.07],[1,1.04,2.09],[1,1.06,1.89]);
   }
 
-  const cyan = 0x78faff, glass = 0x132540;
   const {axle, half} = Drive.cars[index];
   const raid = index === 12 || index === 13 || (index >= 16 && index <= 18);
   const kart = index === 19;
@@ -316,6 +385,19 @@ export function car(T, color, index = 0, level = 1, style = {}) {
     band(2,roof,light,glass);
     band(3,glass,light,glass);
     band(4,glass,shade,paint);
+    if (level < 0 || w < .5) return;
+    // Swept mirror pods, mounted at the foot of the A-pillars.
+    const x = w*1.28, y = base+.09;
+    tube([x-.09,y-.06,start],[x+.095,y+.014,start+.074],.021,carbon);
+    const edge = (u,k) => [[u,y+.078*k,start+.035],[u,y+.048*k,start-.03],
+      [u,y-.026*k,start+.06],[u,y-.02*k,start+.126],[u,y+.056*k,start+.119]];
+    const inner = edge(x+.05,.86), outer = edge(x+.236,.59);
+    strip(inner,outer,[light,paint,carbon,glass],true);
+    panel(carbon,...inner.slice(0,4));
+    panel(carbon,inner[0],inner[3],inner[4]);
+    panel(shade,...outer.slice(0,4));
+    panel(paint,outer[0],outer[3],outer[4]);
+    panel(light,inner[0],inner[4],outer[4],outer[0]);
   }
 
   function wing(w,y,z,base,post,blade = carbon) {
@@ -364,7 +446,7 @@ export function car(T, color, index = 0, level = 1, style = {}) {
     if (Math.abs(axis.y) > .95) u.set(0,0,1);
     u.cross(axis).normalize();
     const v = new T.Vector3().crossVectors(axis,u);
-    const steps = 4+level*2;
+    const steps = Math.max(4,4+level*2);
     const ends = [a,b].map(p => Array.from({length:steps},(_,i) => {
       const t = i*2*Math.PI/steps;
       return new T.Vector3().fromArray(p).addScaledVector(u,r*Math.cos(t))
@@ -373,6 +455,43 @@ export function car(T, color, index = 0, level = 1, style = {}) {
     for (let i=0;i<steps;i++) {
       const j = (i+1)%steps;
       panel(i < steps/2 ? col : carbon,ends[0][i],ends[0][j],ends[1][j],ends[1][i],body,true);
+    }
+  }
+
+  // A half profile revolved from chin to nape. The visor and crown bands
+  // replace faces, rather than laying decals over a second helmet shell.
+  function driver(z,y,r,accent) {
+    const count = level < 0 ? 4 : 8 + 4*level;
+    const suit = new T.Color(0x282f48);
+    const profile = [[-.98,0],[-.89,.74],[-.49,.97],[-.36,1],[.16,1],
+      [.24,.99],[.47,.91],[.74,.71],[.93,.42],[1,0]];
+    const rows = Array.from({length:count+1},(_,j) => {
+      const t = Math.PI*j/count, front = Math.cos(t);
+      return profile.map(([h,w]) => [j===count ? 0 : r*w*Math.sin(t),y+h*r,
+        z-r*w*front*(1.09 + (h<-.36 ? .2*Math.max(0,front) : 0))]);
+    });
+    for (let j=0;j<count;j++) {
+      const visor = j < count*.44;
+      const band = j < count*.17 || j >= count*.83;
+      strip(rows[j],rows[j+1],[black,paint,visor ? black : accent,visor ? glass : paint,
+        visor ? steel : accent,accent,band ? paint : silver,band ? paint : silver,paint],true);
+    }
+    const shoulder = [kart ? .196 : .155,y-r*.97,z+.065];
+    const elbow = kart ? [.273,.52,.025] : [.196,y-r*1.27,z-.12];
+    const wrist = kart ? [.22,.71,-.35] : [.133,y-r*1.04,z-.255];
+    const chest = kart ? [0,.31,.19] : [0,y-r*1.41,z+.04];
+    tube(chest,[.055,shoulder[1],shoulder[2]],kart ? .16 : .10,suit);
+    tube([0,shoulder[1],shoulder[2]],shoulder,.081,paint);
+    if (level < 0) return;
+    tube(shoulder,elbow,.069,paint);
+    tube(elbow,wrist,.054,suit);
+    tube(wrist,[wrist[0]-.022,wrist[1]+.052,wrist[2]-.033],.059,accent);
+    tube([r*.96,y-.018,z-.014],[r*1.035,y-.018,z-.014],r*.15,steel);
+    if (kart) {
+      tube([.12,.29,.21],[.182,.398,-.32],.099,suit);
+      tube([.182,.398,-.32],[.207,.22,-.88],.074,paint);
+      tube([.207,.22,-.88],[.213,.32,-.966],.067,black);
+      tube([.12,.76,.33],[.078,.347,.04],.028,accent);
     }
   }
 
@@ -406,6 +525,7 @@ export function car(T, color, index = 0, level = 1, style = {}) {
         panel(i===1 ? gold : ink,edge(i,.14),edge(i,.6),edge(i+1,.72),edge(i+1,.3));
       }
     }
+    driver(-.24,.855,.151,accent);
     if (level < 0) return;
     for (const z of [-axle,axle]) {
       for (const dir of [-1,1]) {
@@ -414,11 +534,9 @@ export function car(T, color, index = 0, level = 1, style = {}) {
       }
       tube([.21,.5,z-.21],[.75,.2,z],.017,accent);
     }
-    // Cockpit lip, helmet, visor and halo with a central front support.
+    // Cockpit lip and halo with a central front support.
     bar(0,.268,.57,.685,-.61,.18,carbon,black);
-    shell([[-.42,.08,.805,.66],[-.29,.135,.895,.67],[-.12,.125,.87,.66],[-.07,.07,.76,.66]],
-      [silver,accent,glass,black],glass);
-    panel(glass,[0,.75,-.44],[.132,.75,-.356],[.127,.81,-.356],[0,.813,-.44]);
+    tube([.24,.686,-.57],[.258,.686,.13],.017,accent);
     tube([.012,.64,-.73],[.012,.89,-.64],.018,carbon);
     const arc = j => [.292*Math.sin(j*Math.PI/12),.89-.053*j/6,-.31-.33*Math.cos(j*Math.PI/12)];
     for (let j=0;j<6;j++) tube(arc(j),arc(j+1),.028,accent);
@@ -612,7 +730,7 @@ export function car(T, color, index = 0, level = 1, style = {}) {
 
   function juniorKart() {
     [pipeX,pipeY,pipeSize] = [.31,.245,.06];
-    // Low floor, wraparound bumpers, side pods and an empty bucket seat.
+    // Low floor, wraparound bumpers, side pods and a bucket seat.
     bar(0,.37,.074,.125,-1.17,1.15,carbon,steel);
     bar(.29,.35,.105,.19,-1.4,1.39,paint);
     bar(.31,.53,.11,.17,-.57,.57,steel);
@@ -628,6 +746,7 @@ export function car(T, color, index = 0, level = 1, style = {}) {
     bar(0,.31,.19,.51,.76,1.23,black,steel);
     if (style.wing) bar(0,.76,.31,.39,1.29,1.44,gold,ink);
     if (style.decal) panel(ink,[.795,.14,-.52],[.795,.14,-.25],[.795,.35,.19],[.795,.35,-.08]);
+    driver(.316,.939,.207,0xff4836);
     if (level < 0) return;
     tube([.31,.15,.62],[.25,.74,.67],.028,light);
     tube([.03,.16,-.92],[.03,.71,-.35],.024,steel);
@@ -647,9 +766,9 @@ export function car(T, color, index = 0, level = 1, style = {}) {
   if (kart) juniorKart();
   else if (raid) rallyRaid();
   else if (formula) singleSeater(index === 15);
-  else if (level === -1) {
+  else if (level === -1 && index !== 11) {
     // Distant silhouettes: no small trim, cabin rails, spokes or individual lenses.
-    const open = index === 9 || index === 11;
+    const open = index === 9;
     const tall = index === 4 || index === 8;
     const w = open ? .49 : .99;
     const deck = tall ? .96 : open ? .62 : .8;
@@ -782,7 +901,7 @@ export function car(T, color, index = 0, level = 1, style = {}) {
       bar(.98,1.05,.1,.34,-2.3,-1.98,shade,paint);
       bar(.3,.74,.15,.53,-.58,1.12,shade,paint);
       bar(0,.25,.63,.72,-.57,.38,black);
-      shell([[-.32,.14,.88,.69],[-.14,.19,.98,.7],[.06,.16,.88,.69]],[silver,pearl,glass,black]);
+      driver(-.14,.902,.169,0x40edff);
       shell([[.16,.2,1.32,.68],[1.67,.08,.66,.55]],[paint,light,shade,black],black);
       wing(.81,1.12,2.26,.47,.14,paint);
       if (!style.wing) bar(0,.73,.86,.93,2.04,2.24,carbon,light);
@@ -817,6 +936,9 @@ export function car(T, color, index = 0, level = 1, style = {}) {
     const wheel = (angle,r,x) => [x,radius+r*Math.cos(angle),z+r*Math.sin(angle)];
     const rimPoint = (angle,r,offset) => wheel(angle,r,outside+offset);
     const rings = [];
+    const grooves = level >= 1 && !formula && !kart && radius < .4 && index !== 11;
+    const bands = level < 0 ? [black] : [rubber,sidewall,rubber,sidewall,style.rims ? gold : steel];
+    if (grooves) bands[0] = roadTread;
     for (let i=0;i<segments;i++) {
       const angle = 2*Math.PI*i/segments;
       const row = [wheel(angle,radius,level < 0 ? inside-.05 : inside)];
@@ -834,8 +956,17 @@ export function car(T, color, index = 0, level = 1, style = {}) {
         const pad = j => [wheel(j,radius-.003,.71),wheel(j,radius+.012*Math.abs(Math.sin(j)),.82),wheel(j,radius-.003,.98)];
         strip(pad(t),pad(t+step),[0x303545,0x212737]);
       }
-      const tread = i%2 && radius>.4 ? carbon : 0x101421;
-      strip(a,b,level < 0 ? [black] : [tread,carbon,0x252d40,black,style.rims ? gold : steel],true);
+      if (level >= 0 && radius>.4) bands[0] = i%2 ? rubber : sidewall;
+      strip(a,b,bands,true);
+      if (level >= 1) {
+        // A machined rotor behind the spokes, plus a sidewall balance mark.
+        const rotor = j => rimPoint(j*2*Math.PI/segments,.55*radius,.042);
+        panel(steel,rotor(i),rotor(i+1),rimPoint(0,0,.042));
+        if (i===0 || (formula && i<segments/4)) {
+          const mark = (j,r) => rimPoint(j*2*Math.PI/segments,r*radius,.036);
+          panel(formula ? gold : silver,mark(i,.77),mark(i,.815),mark(i+1,.815),mark(i+1,.77));
+        }
+      }
       panel(black,a[0],b[0],wheel(0,0,inside));
       panel(style.rims && level < 0 ? gold : index===10 ? steel : black,a.at(-1),b.at(-1),rimPoint(0,0,level < 0 ? .05 : .04));
       if (level >= 1) {
@@ -938,7 +1069,7 @@ export function car(T, color, index = 0, level = 1, style = {}) {
       const wheels = new Uint8Array(batch.positions.length/3);
       wheels.fill(1,wheelStart,wheelEnd);
       geometry.setAttribute('wheel',new T.BufferAttribute(wheels,1));
-      material.customProgramCacheKey = () => level < 0 ? 'wheels' : 'wheels-gloss';
+      material.customProgramCacheKey = () => level < 0 ? 'wheels' : 'wheels-coat';
       material.onBeforeCompile = shader => {
         shader.uniforms.wheelCentre = { value:new T.Vector3(half,radius,axle) };
         shader.uniforms.wheelAngles = { value:angles };
@@ -961,7 +1092,7 @@ export function car(T, color, index = 0, level = 1, style = {}) {
             }
             transformed += centre;
           }`);
-        if (level >= 0) reflections(shader);
+        if (level >= 0) reflections(shader,environment);
       };
     }
     return new T.Mesh(geometry,material);

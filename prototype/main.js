@@ -1,3 +1,4 @@
+import {atmosphere,contactShadow} from './surfaces.js';
 import {minimap} from './minimap.js';
 import {dunes} from './dunes.js';
 import {hub} from './hub.js';
@@ -31,16 +32,7 @@ function init(){
   const renderer=new T.WebGLRenderer({canvas,context:gl});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.2,330);
   scene.fog=new T.Fog(0xffd4b0,85,310);
-  const sky=new T.Mesh(new T.SphereGeometry(315,32,16),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{offscreen:{value:false},dark:{value:0},high:{value:new T.Color()},low:{value:new T.Color()}},
-    vertexShader:`varying vec3 v; void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec3 v;uniform bool offscreen;uniform float dark; uniform vec3 high,low;
-    void main(){vec3 n=normalize(v);float a=smoothstep(0.,.5,n.y);
-    vec3 col=mix(low,high,a);
-    col=mix(col,mix(vec3(.55,.29,.53),vec3(.05,.06,.22),a),dark);
-    float d=distance(n,normalize(vec3(.26,.17,-1.)));
-    gl_FragColor=vec4(col+vec3(.3,.26,.12)*exp(-12.*d)+vec3(.5,.5,.38)*(1.-smoothstep(.089,.093,d)),1.);if(offscreen)gl_FragColor.rgb=pow(gl_FragColor.rgb,vec3(2.2));}`
-  }));
+  const light=atmosphere(T),sky=light.sky;
   const render=edges(T,renderer);
   const drawWake=wake(scene);
   const drawMap=minimap($('minimap'),$('route'));
@@ -71,10 +63,8 @@ function init(){
     clear(trackGroup);
     Drive.setTrack(selection.track,drag,series);
     scenery=world(trackGroup,selection.track,drag,series);
-    const [name,,low,high]=tracks[selection.track];
+    const [name]=tracks[selection.track];
     canvas.setAttribute('aria-label',name+' en 3D');document.title='Apex Rush 3D · '+name;
-    sky.material.uniforms.low.value.setHex(low).convertLinearToSRGB();
-    sky.material.uniforms.high.value.setHex(high).convertLinearToSRGB();
   }
   function vehicles(){
     for(const entry of fleet)for(const mesh of entry.variants.values())mesh.userData.flames.visible=true;
@@ -88,12 +78,8 @@ function init(){
     const grid=mode==='race'?[state,...state.rivals]:[state];
     fleet=grid.map((r,i)=>{
       const model=i?r.model:selection.model;
-      const shadow=new T.Mesh(new T.PlaneGeometry(2.65,4.95),new T.ShaderMaterial({
-        transparent:true,depthWrite:false,uniforms:{soft:{value:.3}},
-        vertexShader:`varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-        fragmentShader:`varying vec2 v;uniform float soft;void main(){float a=1.-smoothstep(1.-soft,1.,length(v));gl_FragColor=vec4(.025,.03,.09,.8*a);}`
-      }));
-      shadow.geometry.rotateX(-Math.PI/2);vehicleGroup.add(shadow);
+      const shadow=contactShadow(T,model);
+      vehicleGroup.add(shadow);
       return {model,raid:r.raid,shadow,variants:new Map(),ride:suspension()};
     });
   }
@@ -118,12 +104,12 @@ function init(){
     if(!state||!fleet.length)return;
     const s=state, motion=FamilyV2.motionAllowed();
     const dark=FamilyV2.theme()==='dark';
-    sky.material.uniforms.dark.value=dark?1:0;
-    scene.fog.color.setHex(dark?0x8c4a87:tracks[selection.track][2]);
+    light.update(selection.track,tracks[selection.track],dark);
+    scene.fog.color.copy(light.low);
     const level=adaptive.level;
     if(explore){
       if(camera.view?.enabled)camera.clearViewOffset();
-      explore.draw(camera,level,motion);
+      explore.draw(camera,level,motion,light);
       sky.position.copy(camera.position);
       render(scene,camera,level);
       const car=explore.state;
@@ -131,8 +117,7 @@ function init(){
       $('cue').textContent=car.rollover?'¡Vuelco!':car.air>.25?'¡Salto!':'';
       return;
     }
-    sky.material.uniforms.offscreen.value=level>=2;
-    scenery(s.d,level);
+    scenery(s.d,level,motion?s.time:0);
     drawWake(s,level,motion&&mode==='race');
     let ghostGap;
     if(ghostMesh){
@@ -155,6 +140,7 @@ function init(){
       }
       const body=vehicle(entry,i?detail(distance,level,entry.level):level,!i);
       body.visible=true;
+      body.userData.setEnvironment(light.high,light.low,light.sun);
       body.userData.setWheels(r.wheelMetres||0,r.steering||0);
       const p=point(r.d,r.x,0,r.branch),next=point(r.d+1,r.x,0,r.branch);
       const yaw=Math.atan2(next.x-p.x,p.z-next.z);
@@ -162,7 +148,7 @@ function init(){
       const heading=i?(r.yaw||0):s.yaw+s.spin+slide-(mode==='garage'?angle:0);
       const ground=support(r,body.userData.axle,body.userData.trackHalf,heading);
       shadow.visible=distance<60+level*20;
-      shadow.material.uniforms.soft.value=.18+level*.19;
+      shadow.material.uniforms.lift.value=r.flight?r.air:0;
       shadow.position.copy(p);shadow.position.y+=ground.lift+.05;
       shadow.rotation.set(ground.pitch,-yaw-heading,ground.bank,'YXZ');
       body.position.copy(p);body.position.y+=(i?Math.max(ground.lift,r.air||0):entry.ride(s,ground))+.055;
