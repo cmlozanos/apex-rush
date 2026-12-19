@@ -113,3 +113,5 @@ Los rivales usan modalidad, coche, piloto y dificultad, no un cambio de ritmo se
 | Modelo y eventos | Apex Rush | `make check-3d`: 100 fases con recarga, seis licencias, 42 combinaciones deportivas, casos de rebufo, progresión y geometría. |
 | Render y navegación | Apex Rush | `node tests/wheels.cjs`: Chromium 95 y 151 en escritorio. Compara píxeles de 20 coches a detalle 1 en reposo, avance, reversa y giro. Comprueba una llamada de dibujo por coche sin llama, minimapa en movimiento y en pausa, y solapamientos del mapa con controles en 14 tamaños de Dakar. |
 | Integración | Apex Rush | `node tests/cups.cjs` y `node tests/updates.cjs` en Chromium 95: primera manga de Dakar y F1, continuidad sin red y actualización diferida. Pendiente medir fluidez en tablet física y jugar en familia. |
+
+[Revisión LOCAL: preparación, semáforos, navegación y podios](flow/README.md)

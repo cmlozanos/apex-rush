@@ -22,6 +22,28 @@ const assert=require('node:assert/strict');
   const snap=async name=>{if(process.env.SNAP)await p.screenshot({path:`${process.env.SNAP}/${name}.png`})};
   const progress=()=>p.evaluate(()=>localStorage.getItem('apex-3d-progress'));
   const initial=await progress();
+  const initialCar=await p.textContent('#model'),initialTrack=await p.textContent('#course');
+  await snap('lobby');await p.tap('#garage');await snap('showroom');await p.tap('#pickerBack');
+  await p.tap('#formula');await p.tap('#vehicle15');await snap('lineup');await p.tap('#goAuto');
+  await p.waitForSelector('#gridStart .lit');
+  assert.equal(await p.innerText('#speed'),'0 km/h');
+  assert.match(await p.innerText('#objective'),/Sector 1.*0.0 s/);await snap('grid');
+  await p.tap('#pause');await p.tap('#resume');await p.tap('#gridStart');
+  await p.waitForFunction(()=>parseInt(document.querySelector('#speed').textContent)>5);
+  await snap('race');await p.tap('#pause');await p.tap('#exitRace');await p.tap('#return');
+  assert.equal(await p.textContent('#model'),initialCar);
+  assert.equal(await p.textContent('#course'),initialTrack);
+  for(const fromList of [false,true]){
+    if(fromList)await p.tap('#events');
+    await p.tap(fromList?'#event-street':'#street');
+    assert.ok((await p.innerText('#intro')).includes(initialCar));
+    await p.tap('#goAuto');await p.tap('#pause');await p.tap('#exitRace');
+    if(fromList){await p.waitForSelector('#event-street');await p.tap('#return');}
+    await p.waitForSelector('#garage');
+  }
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await p.tap('#kart');await p.tap('#goManual');assert.ok(await p.isHidden('#gridStart'));
+  await p.tap('#home');await p.emulateMedia({reducedMotion:'no-preference'});
   const roster=[[12,'211','Cristina Gutiérrez','Marc Solà'],[13,'212','Laia Sanz','Maurizio Gerini'],
     [16,'225','Carlos Sainz','Daniel Oliveras'],[17,'214','Fernando Alonso','Marc Coma'],[18,'202','Henk Lategan','Brett Cummings']];
   for(const kind of ['raid','dunes']){

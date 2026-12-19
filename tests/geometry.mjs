@@ -56,6 +56,14 @@ for(let n=0;n<33;n++){
   Drive.setTrack(i,false,series);
   const {length,split,join}=Drive.course();
   const root=new T.Group(),update=world(root,i,false,series);
+  if(series==='formula'||series==='kart'){
+    const colors=root.children.map(o=>o.geometry.attributes.color.array.slice());
+    update(0,1,0,3);
+    const changes=()=>root.children.reduce((sum,o,j)=>sum+o.geometry.attributes.color.array.reduce(
+      (n,value,k)=>n+Number(value!==colors[j][k]),0),0);
+    assert.equal(changes(),3*2*8*3*3);
+    update(0,1,0,0);assert.equal(changes(),0);
+  }
   inspect(root,'track '+i);
   assert.equal(!!root.children[0].material.defines?.COAST,n===0);
   if(n===0){

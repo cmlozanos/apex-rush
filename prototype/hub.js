@@ -13,7 +13,12 @@ export function hub(selection,preview,launch,home){
   try{storage=window.localStorage;}catch{}
   const store=load(storage),data=store.data;
   const panel=$('activities'),list=$('choices');
-  let active=null;
+  let active=null,previous=null,origin=home;
+  function restore(){
+    if(previous)Object.assign(selection,previous,{help:selection.help});
+    previous=null;active=null;
+  }
+  function backToOrigin(){restore();origin();}
   function wallet(){
     $('wallet').textContent=`${money(data.coins)} · ${data.xp} XP · Piloto ${1+Math.floor(data.xp/300)}`;
     $('notice').textContent=store.warning;
@@ -21,12 +26,13 @@ export function hub(selection,preview,launch,home){
   }
   function page(title,subtitle,back=home,compact=false,lineup=false){
     panel.classList.toggle('lineup',lineup);
-    panel.classList.remove('brief');
+    panel.classList.remove('brief','result');
     preview(active);panel.hidden=false;panel.classList.toggle('compact',compact);
     $('panelTitle').textContent=title;$('intro').textContent=subtitle;
     list.replaceChildren();panel.scrollTop=0;wallet();
     const button=$('return');
     button.onclick=back;
+    button.focus({preventScroll:true});
     button.title=back===home?'Volver al inicio':'Volver';
     button.setAttribute('aria-label',button.title);
   }
@@ -39,6 +45,14 @@ export function hub(selection,preview,launch,home){
   }
   function career(season=Math.floor((Math.min(100,data.next)-1)/10)){
     page(`${season+1} · ${seasons[season]}`,`Temporada ${season+1} de 10 · ${Object.values(data.stars).reduce((a,b)=>a+b,0)} / 300 ★`);
+    const progress=document.createElement('div');progress.className='season';
+    const completed=Object.keys(data.stars).filter(i=>Math.ceil(i/10)===season+1&&data.stars[i]).length;
+    progress.setAttribute('role','img');progress.setAttribute('aria-label',`${completed} de 10 fases superadas`);
+    for(let i=season*10+1;i<=season*10+10;i++){
+      const mark=document.createElement('span');
+      mark.className=data.stars[i]?'won':data.next===i?'current':'';progress.append(mark);
+    }
+    list.append(progress);
     if(data.next<=100)add(`Continuar · ${data.next}`,tracks[mission(data.next).track][0],()=>brief(mission(data.next)),'continue',true);
     add('Temporadas','Elige una fase anterior',()=>{
       page('Temporadas','Consigue una estrella para avanzar',()=>career());
@@ -58,11 +72,13 @@ export function hub(selection,preview,launch,home){
     if(event.kind==='quick')home();
     else if(event.level)career(event.season);
     else if(event.lesson)lessons();
-    else if(event.round!==undefined)series(event.series);
-    else if(event.kind==='dunes')openEvent('dunes');
-    else modes();
+    else if(event.round!==undefined)series(event.series,backToOrigin);
+    else if(event.kind==='dunes')pickVehicle(event,backToOrigin);
+    else backToOrigin();
   }
-  function openEvent(kind,back=home){
+  function openEvent(kind,from=home){
+    previous={...selection};origin=from;
+    const back=backToOrigin;
     if(['cup','raid','formula'].includes(kind))series(kind,back);
     else if(kind==='dunes')pickVehicle({kind,series:kind,track:2},back);
     else if(kind==='kart'){choose(19);brief({kind,series:kind,track:selection.track},back);}
@@ -79,6 +95,7 @@ export function hub(selection,preview,launch,home){
   function series(kind,back=home){
     const cup=data.cups[kind];
     if(cup){
+      active=heat(cup.series,cup.track,cup.round);selection.track=active.track;choose(cup.model);
       page(events[cup.series],`Prueba ${cup.round+1} de 3 · ${Drive.cars[cup.model].name} · ${cup.scores[0]} puntos`,back);
       add('Continuar copa',events[cup.series],()=>{
         choose(cup.model);brief(heat(cup.series,cup.track,cup.round),()=>series(kind,back));
@@ -126,16 +143,20 @@ export function hub(selection,preview,launch,home){
       if(raid)b.setAttribute('aria-label',`${raid.driver} · ${raid.make} ${name} · ${raid.number}`);
       grid.append(b);
     }
+    const stage=kind==='formula'?'GP 1/3 · 2 vueltas':kind==='raid'?'Etapa 1/3 · Balizas':'Exploración libre';
+
+    const info=document.createElement('small');info.textContent=stage;
+    $('panelTitle').append(info);
     update();startButtons(event);
   }
   function choose(model){
     if(selection.model!==model){selection.model=model;selection.paint=Drive.cars[model].color;}
   }
-  function brief(event,origin){
+  function brief(event,backAction){
     const {level,lesson,kind,round,track}=event;
     selection.track=track;active=event;
     const setup=options(event,selection.help,data,selection.model);
-    const back=origin||(level?()=>career(event.season):lesson?lessons:event.round!==undefined?()=>series(kind):modes);
+    const back=backAction||(level?()=>career(event.season):lesson?lessons:event.round!==undefined?()=>series(kind):modes);
     page(label(event),'',back,true);
     panel.classList.add('brief');
     const {goal}=challenge(event,setup);
@@ -176,12 +197,12 @@ export function hub(selection,preview,launch,home){
   }
   function results(r,s){
     const e=r.event,grade=stars(r,s),key=record(e,s),wasBest=data.records[key];
-    let next,trophy,extra='',table='';
+    let next,trophy,extra='',table=[];
     if(e.round!==undefined){
       const scores=standing(s,data.cups[e.series]?.scores||Array(6).fill(0));
       const place=1+scores.filter(v=>v>scores[0]).length;
       table=[s,...s.rivals].map((car,i)=>({name:car.name||'Tú',points:scores[i]}))
-        .sort((a,b)=>b.points-a.points).map(a=>a.name+' '+a.points).join(' · ');
+        .sort((a,b)=>b.points-a.points);
       extra=`${place}º en la copa · ${scores[0]} puntos`;
       if(e.round===2){if(place===1)trophy=events[e.series];store.saveCup(null,e.series);}
       else{
@@ -198,17 +219,49 @@ export function hub(selection,preview,launch,home){
       try{storage.setItem('apex-ghost:'+key,JSON.stringify(r.samples));}catch{ /* A replay is optional. */ }
     }
     wallet();
-    if(e.kind==='quick')return;
+    if(e.kind==='quick'){
+      $('summary').textContent+=s.rank<=3?' · ¡Podio!':'';return;
+    }
     active=e;
     page(grade?(e.lesson?medals[grade]:e.level===100?'¡Aventura completa!':'¡Meta!'):'Inténtalo otra vez',
-      `${label(e)} · ${s.time.toFixed(2)} s · ${s.rivals.length?s.rank+'º · ':''}${rating(grade)}`,home,true);
+      `${label(e)} · ${s.time.toFixed(2)} s · ${s.rivals.length?s.rank+'º · ':''}${rating(grade)}`,()=>leave(e),true);
+    panel.classList.add('result');
     const stats=document.createElement('p');stats.className='goal';
     stats.textContent=grade?`+${money(prize.coins)} · +${prize.xp} XP`:`Objetivo: ${r.goal}`;list.append(stats);
-    const detail=document.createElement('p');detail.textContent=[extra,trophy,`${Math.round(r.top)} km/h`,`${r.passes} adelantamientos`,`${r.jumps} saltos`,r.radars.length?'Radares: '+r.radars.join(' / ')+' km/h':'',...r.lapTimes.map((t,i)=>`Vuelta ${i+1}: ${t.toFixed(2)} s · Sectores: ${r.sectorTimes.slice(3*i,3*i+3).map(v=>v.toFixed(2)).join(' / ')}`),r.lapTimes.length?`Mejor vuelta: ${Math.min(...r.lapTimes).toFixed(2)} s`:'',e.kind==='raid'?r.gates+' balizas':'',e.kind==='drift'?Math.floor(r.drift)+' puntos':'',e.kind==='draft'?r.draft.toFixed(2)+' s de rebufo':''].filter(Boolean).join(' · ');list.append(detail);
-    if(next)add('Siguiente ▸',label(next),()=>{panel.hidden=true;selection.track=next.track;launch(s.assisted,next);},'advance',true);
-    if(e.round===undefined)add('Repetir','',()=>{panel.hidden=true;launch(s.assisted,e);},'retry');
+    if(next)add('Siguiente ▸',`${label(next)} · ${tracks[next.track][0]}`,()=>brief(next,()=>leave(next)),'advance',true);
+    if(e.round===undefined)add('Repetir','',()=>{panel.hidden=true;launch(s.assisted,e);},'retry',!next);
+    if(s.rivals.length&&!r.eliminated){
+      const podium=document.createElement('ol');podium.className='podium';
+      podium.setAttribute('aria-label','Podio de la prueba');
+      [s,...s.rivals.filter(c=>!c.out)].sort((a,b)=>Number(Drive.aheadOf(b,a))-Number(Drive.aheadOf(a,b)))
+        .slice(0,3).forEach((car,i)=>{
+          const step=document.createElement('li'),place=document.createElement('strong');
+          place.textContent=`${i+1}º`;step.append(place,car===s?'Tú':car.name);podium.append(step);
+        });
+      list.append(podium);
+    }
+    const details=[extra,trophy,`${Math.round(r.top)} km/h`];
+    if(r.lapTimes.length){
+      r.lapTimes.forEach((t,i)=>details.push(`Vuelta ${i+1}: ${t.toFixed(2)} s`+
+        (e.kind==='formula'?` · Sectores: ${r.sectorTimes.slice(3*i,3*i+3).map(v=>v.toFixed(2)).join(' / ')}`:'')));
+      details.push(`Mejor vuelta: ${Math.min(...r.lapTimes).toFixed(2)} s`);
+    }else if(e.kind==='raid')details.push(`${r.gates} balizas`);
+    else{
+      if(s.rivals.length)details.push(`${r.passes} adelantamientos`);
+      if(r.jumps||e.kind==='stunts')details.push(`${r.jumps} saltos`);
+      if(r.radars.length)details.push('Radares: '+r.radars.join(' / ')+' km/h');
+      if(e.kind==='drift')details.push(Math.floor(r.drift)+' puntos');
+      if(['draft','street'].includes(e.kind))details.push(`${r.draft.toFixed(2)} s de rebufo · ${r.boosts} impulsos`);
+    }
+    const detail=document.createElement('p');detail.textContent=details.filter(Boolean).join(' · ');list.append(detail);
     if(e.round!==undefined){
-      const scores=document.createElement('p');scores.textContent='Copa: '+table;list.append(scores);
+      const scores=document.createElement('ol');scores.className='standing';
+      const caption=document.createElement('p');caption.textContent=`Copa: ${e.round+1}/3`;list.append(caption,scores);
+      table.forEach(({name,points},i)=>{
+        const row=document.createElement('li'),value=document.createElement('strong');
+        if(name==='Tú')row.className='player';
+        value.textContent=`${points} ${points===1?'pt':'pts'}`;row.append(`${i+1} · ${name}`,value);scores.append(row);
+      });
     }
   }
   function record(e,s){return `${label(e)}${e.kind==='formula'?' · 2 vueltas':''} · ${tracks[e.track][0]} · ${Drive.cars[s.model].name} · ${s.assisted?'Auto':'Manual'}`;}
@@ -224,5 +277,5 @@ export function hub(selection,preview,launch,home){
   for(const button of $('disciplines').children)button.onclick=()=>openEvent(button.id);
   $('workshop').onclick=workshop;$('trophies').onclick=trophies;
   wallet();
-  return {store,results,ghost,leave,best:(e,s)=>data.records[record(e,s)],clear(){active=null;panel.hidden=true;wallet();}};
+  return {store,results,ghost,leave,preferences:()=>previous||selection,best:(e,s)=>data.records[record(e,s)],clear(){restore();panel.hidden=true;wallet();}};
 }

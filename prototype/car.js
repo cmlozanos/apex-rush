@@ -60,7 +60,9 @@ function reflections(shader,environment) {
         lit += base * (0.32*env + 0.46*key*broad);
         lit = mix(lit,env,0.065 + 0.61*fresnel) + 0.83*key*coat;
       } else {
-        lit += finish * (env * (0.15 + 0.79*fresnel) + 0.46*key*broad);
+        // Satin composite catches the horizon; tyre rubber diffuses it.
+        vec3 sheen = finish > 0.08 ? sky * 0.32 : env;
+        lit += finish * (sheen * (0.15 + 0.79*fresnel) + 0.46*key*broad);
         // Two recessed channels across the road tread without subdividing it.
         if (finish > 0.12) lit *= 0.24 + 0.76*smoothstep(0.035,0.102,abs(abs(vTread)-0.31));
       }
@@ -376,7 +378,8 @@ export function car(T, color, index = 0, level = 1, style = {}) {
     for (let i=0;i<=steps;i++) {
       const angle = i*Math.PI/steps;
       const v = z-span*Math.cos(angle), h = base+rise*Math.sin(angle);
-      rows.push([[x,h-.04,v],[1,h,v],[1.05,h-.05,v],[1.05,h-.11,v]]);
+      const flare = raid && level > 0 ? .055*Math.sin(angle) : 0;
+      rows.push([[x,h-.04,v],[1+flare,h,v],[1.05+flare,h-.05,v],[1.05+flare*.6,h-.11,v]]);
     }
     for (let i=1;i<rows.length;i++) strip(rows[i-1],rows[i],[col,light,deep],true);
   }
@@ -571,7 +574,12 @@ export function car(T, color, index = 0, level = 1, style = {}) {
     bar(.974,1,.067,.31,-2.85,-2.32,shade,accent);
     bar(.59,.635,height-.31,height+.045,1.89,2.295,swept ? paint : carbon,accent);
     bar(0,.59,height-.265,height-.219,1.91,2.18,shade,accent);
-    bar(0,.61,height-.055,height+.023,2.19,2.29,accent,black);
+    // Cambered flap meets the endplates, with a dipped centre on the swept car.
+    const flap = (x,y,z) => [[x,y-.055,z],[x,y+.023,z],[x,y+.014,z-.1],[x,y-.055,z-.1]];
+    const root = flap(0,height-(swept ? .038 : 0),2.29);
+    const tip = flap(.61,height,2.27);
+    strip(root,tip,[accent,black,carbon]);
+    panel(black,root[0],root[3],tip[3],tip[0]);
     led(.49,.58,height-.19,height-.19,brakeStrip,2.298);
     if (style.wing) bar(0,.69,height+.026,height+.076,2.02,2.25,gold,ink);
     for (const x of [.16,.33,.52]) panel(carbon,[x,.09,1.33],[x,.08,2.27],[x,.23,2.27]);
@@ -754,7 +762,21 @@ export function car(T, color, index = 0, level = 1, style = {}) {
     for (const z of [-axle,axle]) bar(.24,half,.18,.25,z-.036,z+.036,steel);
     shell([[-1.59,.61,.26,.1],[-1.44,.77,.36,.09],[-1.29,.55,.29,.11]]);
     shell([[-1.37,.17,.29,.115],[-.62,.235,.69,.14],[-.52,.21,.61,.14]]);
-    bar(.38,.79,.095,.385,-.71,.72,shade,paint);
+    if (level <= 0) bar(.38,.79,.095,.385,-.71,.72,shade,paint);
+    else {
+      // Tuck the pod ends inboard, keeping a flat central face for the vinyl.
+      const pod = (z,x,h) => [[.38,h,z],[x-.065,h,z],[x,h-.033,z],[x-.012,.095,z],[.38,.095,z]];
+      const pods = [pod(-.71,.755,.338),pod(-.53,.79,.385),pod(.32,.79,.385),pod(.72,.74,.324)];
+      for (let i=1;i<pods.length;i++) {
+        const a = pods[i-1], b = pods[i];
+        strip(a,b,[paint,light,shade,carbon]);
+        panel(carbon,a[0],a[4],b[4],b[0]);
+      }
+      for (const row of [pods[0],pods[3]]) {
+        panel(carbon,row[0],row[1],row[2]);
+        panel(black,row[0],row[2],row[3],row[4]);
+      }
+    }
     bar(0,.77,.127,.31,1.29,1.43,carbon,paint);
     led(.45,.69,.2,.2,red,1.435);
     bar(0,.28,.13,.21,-.17,.56,black,carbon);
@@ -771,8 +793,8 @@ export function car(T, color, index = 0, level = 1, style = {}) {
     const rim = t => [.22*Math.sin(t),.71+.15*Math.cos(t),-.35-.15*Math.cos(t)];
     const count = segments/4;
     for (let i=0;i<count;i++) tube(rim(i*Math.PI/count),rim((i+1)*Math.PI/count),.031,black);
-    bar(.39,.74,.15,.31,-.725,-.707,carbon);
-    bar(.41,.72,.16,.3,.72,.731,black);
+    bar(.39,.73,.15,.29,-.725,-.707,carbon);
+    bar(.41,.71,.16,.29,.719,.731,black);
     if (level > 0) {
       for (let i=0;i<5;i++) bar(.04,.27,.51,.56,.79+i*.09,.83+i*.09,steel,silver);
       tube([.25,.42,.96],[.31,.245,1.3],.048,steel);
@@ -977,8 +999,11 @@ export function car(T, color, index = 0, level = 1, style = {}) {
       strip(a,b,bands,true);
       if (level >= 1) {
         // A machined rotor behind the spokes, plus a sidewall balance mark.
-        const rotor = j => rimPoint(j*2*Math.PI/segments,.55*radius,.042);
-        panel(steel,rotor(i),rotor(i+1),rimPoint(0,0,.042));
+        // Hidden behind the spokes: half the tyre resolution is sufficient.
+        if (i%2===0) {
+          const rotor = j => rimPoint(j*2*Math.PI/segments,.55*radius,.042);
+          panel(steel,rotor(i),rotor(i+2),rimPoint(0,0,.042));
+        }
         if (i===0 || (formula && i<segments/4)) {
           const mark = (j,r) => rimPoint(j*2*Math.PI/segments,r*radius,.036);
           panel(formula ? gold : silver,mark(i,.77),mark(i,.815),mark(i+1,.815),mark(i+1,.77));
@@ -986,16 +1011,17 @@ export function car(T, color, index = 0, level = 1, style = {}) {
       }
       panel(black,a[0],b[0],wheel(0,0,inside));
       panel(style.rims && level < 0 ? gold : index===10 ? steel : black,a.at(-1),b.at(-1),rimPoint(0,0,level < 0 ? .05 : .04));
-      if (level >= 1) {
+      if (level >= 1 && i%2===0) {
         const hub = j => rimPoint(j*2*Math.PI/segments,.16*radius,.047);
-        panel(i<segments/2 ? silver : steel,hub(i),hub(i+1),rimPoint(0,0,.05));
+        panel(i<segments/2 ? silver : steel,hub(i),hub(i+2),rimPoint(0,0,.063));
       }
     }
     if (level >= 0) {
       const spokes = style.rims ? 5 : [8,5,6,10,5,5,7,6,6,5,9,8][index] ?? 8;
       const step = 2*Math.PI/spokes;
       for (let i=0;i<spokes;i++) {
-        const spoke = (t,r) => rimPoint((i+t)*step,r*radius,.045);
+        // Dished spokes rise towards the hub, clear of the rotor.
+        const spoke = (t,r) => rimPoint((i+t)*step,r*radius,.043+(.7-r)*.015);
         if (style.rims) {
           panel(gold,spoke(-.13,.09),spoke(.04,.7),spoke(.31,.7),spoke(.16,.09));
           panel(0xffefab,spoke(.16,.09),spoke(.31,.7),spoke(.47,.7));
@@ -1074,12 +1100,13 @@ export function car(T, color, index = 0, level = 1, style = {}) {
     if (batch === body && level >= 0) {
       const count = batch.positions.length/3;
       const vectors = new Float32Array(count*3);
-      const finish = new Float32Array(count);
-      finish.set(gloss);
+      // Normalized bytes preserve all finish thresholds on WebGL 1.
+      const finish = new Uint8Array(count);
+      for (let i=0;i<gloss.length;i++) finish[i] = Math.round(gloss[i]*255);
       normals.forEach((n,i) => n.normalize().toArray(vectors,3*i));
       for (let i=normals.length;i<count;i++) vectors[3*i+2] = 1;
       geometry.setAttribute('normal',new T.BufferAttribute(vectors,3));
-      geometry.setAttribute('gloss',new T.BufferAttribute(finish,1));
+      geometry.setAttribute('gloss',new T.BufferAttribute(finish,1,true));
     }
     if (batch === body) {
       // One byte per vertex. Mirrored wheels never cross either centre plane.

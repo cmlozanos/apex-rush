@@ -125,6 +125,7 @@ export function world(scene,index=0,drag=false,series){
     geo.computeBoundingSphere();
     const mesh=new T.Mesh(geo,material);
     scene.add(mesh);
+    if(positions===base.positions&&signals&&!signals.attribute)signals.attribute=geo.attributes.color;
     if(start!==undefined)chunks.push({mesh,start,end});
     positions.length=colors.length=coords.length=indices.length=0;
   }
@@ -360,6 +361,9 @@ export function world(scene,index=0,drag=false,series){
       profile(p,7,[[2,2],[5,5,0x326b47,0x214f45],[9+2*Math.sin(d),0,0x66993f,0x458245]],d);
     }
   }
+  // The gantry is part of the first static deck batch. Update its five
+  // contiguous light ranges only at a change of signal, never per frame.
+  let signals,litCount=0;
   function startGantry(d){
     const p=frame(d,0);
     for(const side of [-1,1]){
@@ -367,11 +371,12 @@ export function world(scene,index=0,drag=false,series){
     }
     quad(p(-8,5),p(8,5),p(8,8),p(-8,8),0x20283a);
     quad(p(-8,8),p(8,8),p(8,8,1),p(-8,8,1),0x738695);
+    signals={offset:base.colors.length,off:new T.Color(0x414658),on:new T.Color(0xfb4033)};
     for(let i=-2;i<=2;i++)for(const y of [5.7,6.8]){
       const x=i*1.15;
       for(let j=0;j<8;j++){
         const v=k=>p(x+.39*Math.cos(k*Math.PI/4),y+.39*Math.sin(k*Math.PI/4),-.08);
-        tri(p(x,y,-.08),v(j),v(j+1),0xfb4033);
+        tri(p(x,y,-.08),v(j),v(j+1),0x414658);
       }
     }
   }
@@ -748,7 +753,18 @@ export function world(scene,index=0,drag=false,series){
     flush(base);
   }
   // Distances are longitudinal metres. No geometry or buffer updates during play.
-  return function update(d,level,time){
+  return function update(d,level,time,lights=0){
+    if(signals&&lights!==litCount){
+      const {attribute,offset,on,off}=signals;
+      const perLamp=2*8*3;
+      for(let i=0;i<5*perLamp;i++){
+        const c=i<lights*perLamp?on:off;
+        attribute.setXYZ(offset/3+i,c.r,c.g,c.b);
+      }
+      litCount=lights;
+      attribute.clearUpdateRanges();attribute.addUpdateRange(offset,5*perLamp*3);
+      attribute.needsUpdate=true;
+    }
     material.userData.quality(level,time);
     const reach=110+level*65;
     if(closed)d=wrap(d,length);

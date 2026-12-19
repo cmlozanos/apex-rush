@@ -34,9 +34,21 @@ h1 i,#counter{color:#dcff41}
 #rotate{position:fixed;bottom:5%;left:73%;transform:translateX(-50%);gap:20px}
 #meters{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;font-size:clamp(13px,2vh,17px)}
 #meters progress{display:block;width:100%;height:7px;accent-color:#5ffde2}
+#menu[data-screen=garage] #picker{background:linear-gradient(120deg,#112544ef,#09132cdb);border-radius:20px;overscroll-behavior:contain}
+#menu[data-screen=garage] #category{text-align:center;color:#abf5ff;margin:3px 0}
+#meters progress{-webkit-appearance:none;appearance:none;border:0;border-radius:4px;overflow:hidden;background:#34486a}
+#meters progress::-webkit-progress-bar{background:#34486a}
+#meters progress::-webkit-progress-value{background:linear-gradient(90deg,#23bfca,#71ffe1)}
+#meters progress::-moz-progress-bar{background:#71ffe1}
 #paints{margin:1vh 0;gap:0;flex-wrap:wrap}
 #paints button{background:var(--paint);border:6px solid #111b35;box-shadow:none;border-radius:50%;color:#09132c;font:900 20px Arial!important;padding:0;min-width:44px;min-height:44px}
-#paints button[aria-pressed=true]{border-color:white}
+#paints button[aria-pressed=true]{border-color:white;box-shadow:inset 0 0 0 2px #09132c;text-shadow:0 0 3px white}
+@media(min-height:541px){
+  #menu[data-screen=garage] #picker{padding:var(--gap) clamp(10px,1.5vw,20px)}
+  #meters{gap:clamp(4px,.65vh,8px) 5%}
+  #meters progress{margin-top:3px;height:9px}
+  #paints{justify-content:space-between}
+}
 @media(max-aspect-ratio:1/1){
  #menu{align-items:flex-end;justify-content:center;background:linear-gradient(transparent 28%,#0a122df5 56%)}
  #menu section{margin:0;width:min(94vw,580px);max-height:56%;padding-bottom:2vh}
@@ -89,6 +101,14 @@ h1 i,#counter{color:#dcff41}
 #choices button{background:#24395d;overflow-wrap:anywhere;text-align:left;line-height:1.65;padding:9px 14px}
 #choices button:disabled{background:#1b273e;color:#afbdd3;cursor:default;box-shadow:none}
 #choices small{display:block;font-size:.8em}
+/* Season overview: ten generated buttons without IDs. Keep Chrome 95 support. */
+#activities:not(.compact) #choices>button:not([id]):first-child:nth-last-child(10):enabled,
+#activities:not(.compact) #choices>button:not([id]):first-child:nth-last-child(10)~button:enabled,
+#choices button[id^=level]:enabled{
+  background:linear-gradient(115deg,#17435b,#192e50);box-shadow:inset 4px 0 #71ffe1;
+}
+#choices button[id^=level]:enabled small,#choices button:not([id]):enabled small{color:#a3ffed}
+#choices #continue{grid-column:1/-2}
 #choices p,#choices input{grid-column:1/-1}
 #choices p:empty,#objective:empty,#notice:empty{display:none}
 #choices .goal{color:#a3ffed;font-size:clamp(17px,3vh,24px)}
@@ -123,6 +143,9 @@ h1 i,#counter{color:#dcff41}
 #picks{gap:var(--gap);margin-bottom:var(--gap);align-items:stretch}
 #picks button{flex:1;display:flex;align-items:center;justify-content:space-between;background:#101f40ed;gap:8px;min-width:0}
 #picks small{color:#92e6fd}
+#menu #picks button{background:linear-gradient(115deg,#1c3558,#0b1935ed);box-shadow:inset 0 3px #71ffe1}
+#menu #picks #tracks{box-shadow:inset 0 3px #92baff}
+#menu #picks button:active,#menu #hub button:active{filter:brightness(1.25)}
 #picks strong{font-weight:400;overflow-wrap:anywhere}
 #menu #modes button,#menu #choices :is(#goAuto,#goManual){flex:1;text-align:center;padding:5px;font-size:clamp(15px,2.5vh,21px)}
 #menu #modes [aria-pressed=true],#menu #choices button.primary,#menu #hub #career{background:#deff42;color:#10172a}
@@ -133,9 +156,11 @@ h1 i,#counter{color:#dcff41}
   position:relative;isolation:isolate;display:flex;align-items:flex-end;justify-content:center;
   height:clamp(70px,21vh,218px);padding:0 2px .4em;line-height:1.32;font-size:clamp(15px,2.9vh,26px);
   background:linear-gradient(155deg,var(--tint),#131832 96%);overflow:hidden;
+  box-shadow:inset 0 -3px var(--tint),0 4px 10px #04091866;
   text-shadow:0 2px 4px #000;transition:transform .16s;
 }
 #disciplines button::before{content:'';position:absolute;inset:0;z-index:-2;background:linear-gradient(125deg,transparent 56%,#fff2 56% 63%,transparent 63% 69%,#fff2 69% 71%,transparent 71%)}
+#disciplines button::after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent 55%,#060e24d9)}
 #disciplines img{position:absolute;top:1%;height:75%;width:98%;object-fit:contain;z-index:-1;pointer-events:none}
 #disciplines button:active{transform:scale(.96)}
 #raid{--tint:#ec893c}#formula{--tint:#f33357}#dunes{--tint:#ffba58}#kart{--tint:#0dbfaa}#street{--tint:#8246ef}

@@ -1,8 +1,9 @@
 <!doctype html>
-<html lang="es" data-bundle="e6697ab0208bad84"><head>
+<html lang="es" data-bundle="e967542aa6e56a12"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#11152c"><title>Apex Rush 3D · Costa Esmeralda</title>
 <link rel="stylesheet" href="../family-v2/family.css"><link rel="stylesheet" href="race.css">
+<link rel="stylesheet" href="flow.css">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="../icon-192.png">
 </head><body>
 <canvas id="view" tabindex="-1" aria-label="Costa Esmeralda en 3D"></canvas>
@@ -20,13 +21,13 @@
   <section id="lobby">
     <h1>APEX <i>RUSH</i></h1>
     <p id="summary" role="status"></p>
-    <div id="quick">
+    <div id="quick" role="group" aria-labelledby="quickLabel">
       <small id="quickLabel">Carrera rápida · Arcade</small>
       <div id="picks">
         <button id="garage" aria-label="Garaje"><small>Garaje</small><strong id="model"></strong> ›</button>
         <button id="tracks" aria-label="Circuitos"><small>Circuitos</small><strong id="course"></strong> ›</button>
       </div>
-      <div id="modes"><button id="auto">Automático</button><button id="manual">Manual</button></div>
+      <div id="modes" role="group" aria-label="Control de carrera rápida"><button id="auto">Automático</button><button id="manual">Manual</button></div>
     </div>
     <div id="library">
       <nav id="disciplines" aria-label="Disciplinas">
@@ -46,21 +47,22 @@
       <button id="exitRace"><svg class="actionIcon" aria-hidden="true"><use href="#backIcon"/></svg>Salir de la prueba</button>
     </div>
   </section>
-  <section id="activities" hidden>
+  <section id="activities" aria-labelledby="panelTitle" hidden>
     <div id="panelHead"><button id="return" aria-label="Volver" title="Volver"><svg class="actionIcon" aria-hidden="true"><use href="#backIcon"/></svg></button><h2 id="panelTitle"></h2></div>
     <p id="wallet"></p><p id="intro"></p><div id="choices"></div>
   </section>
-  <section id="picker" hidden>
+  <section id="picker" aria-labelledby="counter" hidden>
     <div id="pickerHead"><button id="pickerBack" aria-label="Volver" title="Volver"><svg class="actionIcon" aria-hidden="true"><use href="#backIcon"/></svg></button><small id="counter"></small></div>
     <div id="carousel"><button id="prev" aria-label="Anterior">‹</button><h2 id="name" aria-live="polite"></h2><button id="next" aria-label="Siguiente">›</button></div>
     <p id="category"></p>
-    <div id="meters"></div><div id="paints" role="group" aria-label="Pintura"></div>
+    <div id="meters" role="group" aria-label="Prestaciones"></div><div id="paints" role="group" aria-label="Pintura"></div>
     <button id="select">Elegir ✓</button>
   </section>
 </main>
 <div id="notice" role="status"></div>
-<div id="rotate" hidden><button aria-label="Girar a la izquierda">↶</button><button aria-label="Girar a la derecha">↷</button></div>
+<div id="rotate" role="group" aria-label="Girar el coche" hidden><button aria-label="Girar a la izquierda">↶</button><button aria-label="Girar a la derecha">↷</button></div>
 <section id="race" hidden>
+  <button id="gridStart" hidden><strong></strong><span></span><i aria-hidden="true"></i><small>Omitir</small></button>
   <div id="stats"><strong id="rank"></strong> <span id="speed"></span></div>
   <button id="recover" hidden>Recolocar</button>
   <div id="objective"></div><button id="shift" hidden>+ Marcha</button>

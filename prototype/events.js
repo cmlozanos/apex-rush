@@ -43,7 +43,7 @@ export function createRun(event,setup,s){
   const {kind}=event,{length}=Drive.course();
   const run={event,...challenge(event,setup),length,top:0,passes:0,jumps:0,crashes:0,maxCharge:1,boosts:0,drift:0,draft:0,
     previousRank:s.rank,wasAir:false,wasBoost:false,wasCrash:false,braked:false,combo:0,air:0,spins:0,wasSpin:false,airCombo:0,rolls:0,wasBarrel:false,
-    cut:8,eliminated:false,lap:1,previous:0,radars:[],samples:[],gates:0,sector:0,gear:1,shift:false,firstBrake:0,sectorTimes:[],lastSector:0,lapTimes:[],lastLap:0};
+    cut:8,eliminated:false,lap:1,previous:0,radars:[],samples:[],gates:0,sector:1,gear:1,shift:false,firstBrake:0,sectorTimes:[],lastSector:0,lapTimes:[],lastLap:0};
   if(kind==='classic')run.laps=s.rivals.map(r=>({last:r.d,lap:1}));
   return run;
 }
@@ -160,7 +160,10 @@ export function hud(r,s){
   if(kind==='kart'||kind==='formula'){
     if(kind==='kart')return `Vuelta ${r.lap}/2 · ${s.time.toFixed(1)} s`;
     const prefix=round===undefined?'':`${round+1}/3 · `;
-    return `${prefix}Vuelta ${r.lap}/2 · Sector ${r.sector}/3 · ${s.time.toFixed(1)} s · ${Drive.surface(s.d,kind,s.x)}`;
+    const n=r.sectorTimes.length;
+    const delta=n>3?r.sectorTimes[n-1]-r.sectorTimes[n-4]:null;
+    const split=delta===null?Drive.surface(s.d,kind,s.x):`Δ sector ${delta>=0?'+':''}${delta.toFixed(2)} s`;
+    return `${prefix}Vuelta ${r.lap}/2 · Sector ${r.sector}/3 · ${(s.time-r.lastLap).toFixed(1)} s · ${split}`;
   }
   if(kind==='street')return `Podio · Nitro ${Math.round(s.nitro*100)} % · Rebufo ${r.draft.toFixed(1)} s`;
   const line={time:`${s.time.toFixed(1)} / ${r.target.time} s`,drift:`${Math.floor(r.drift)} / ${r.target.drift} · ×${Math.min(3,1+r.combo*.5).toFixed(1)}`,
