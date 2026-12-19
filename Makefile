@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 .PHONY: help install run check browser compare
 help:
-	@echo 'install: verificar Python 3 | run: jugar en localhost:4196 | check: modelo y recursos | browser: carrera con servidor activo | compare: prototipos | bundle: actualizar huella PWA | check-3d: modelo | browser-3d: pruebas con servidor activo | cups: salidas de pista y copas sin conexión | layout: navegación, interfaz y selector 3D | tablets: matriz de pantallas'
+	@echo 'pages: preparar paquete 3D verificado | install: verificar Python 3 | run: jugar en localhost:4196 | check: modelo y recursos | browser: carrera con servidor activo | compare: prototipos | bundle: actualizar huella PWA | check-3d: modelo | browser-3d: pruebas con servidor activo | cups: salidas de pista y copas sin conexión | layout: navegación, interfaz y selector 3D | tablets: matriz de pantallas'
 install:
 	python3 -c 'import http.server'
 run: install
@@ -49,3 +49,12 @@ cups:
 
 tablets:
 	node tests/tablets.cjs
+
+.PHONY: pages
+pages:
+	python3 tools/bundle.py
+	node tests/assets.cjs
+	mkdir -p .qa
+	python3 tools/pages.py > .qa/staged.sha256
+	cmp tools/pages.sha256 .qa/staged.sha256
+	cd .qa/apex-rush && shasum -a 256 -c ../../tools/pages.sha256 --status

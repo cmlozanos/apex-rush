@@ -1,16 +1,26 @@
-# Apex Rush · Costa Esmeralda
+# Apex Rush 3D
+
+**[Jugar en el navegador](https://cmlozanos.github.io/apex-rush/)** · [Modalidades](docs/career.md) · [Análisis gráfico](docs/render-audit.md)
+
+La web pública sirve únicamente la edición 3D. Abre el juego con conexión y espera a que termine la primera instalación antes de usarlo sin red. Necesita WebGL. No se publica en el catálogo Games. Las partidas locales no se transfieren entre orígenes.
+
+## Publicación
+
+El workflow Pages de `main` publica solo el precaché 3D. El código histórico de la raíz no se sirve. `make bundle` actualiza la huella de desarrollo. Para una nueva versión, en un checkout limpio con `.qa/apex-rush` ausente, ejecuta `python3 tools/pages.py > .qa-candidate.sha256`, comprueba la lista y prueba `.qa/apex-rush` en la ruta `/apex-rush/` antes de sustituir `tools/pages.sha256` por el manifiesto validado. No subas el directorio de pruebas. En otro checkout limpio `make pages` exige coincidencia completa de nombres y hashes y comprueba los pictogramas. Si hay diferencias se detiene antes de publicar. Para recuperar una entrega, restaurar fuentes y manifiesto de una versión 3D verificada mediante el flujo Git autorizado y comprobar de nuevo URL, alcance del worker y arranque offline.
+
+## Archivo histórico · Costa Esmeralda (solo desarrollo)
 
 Carrera arcade original de 2,7 km. Tres deportivos con aceleración, velocidad y manejo diferentes. Cinco rivales con ritmo y trazada propios; no hay choques entre coches. Dos rampas, puente, túnel y atajo derecho. La asistencia sigue la carretera y centra el coche si sueltas la dirección; arrimarte al borde reduce la velocidad.
 
-## Jugar localmente
+### Jugar al archivo localmente
 
-`make run` con Python 3 y abrir http://127.0.0.1:4196/ en el mismo equipo. No requiere compilación, cuentas ni descarga de recursos al jugar. La primera carga necesita el servidor para instalar el worker; después de la instalación la misma dirección funciona offline. Para usar una PWA desde otro dispositivo se necesita un origen seguro accesible desde él. No se incluye un despliegue.
+`make run` con Python 3 y abrir http://127.0.0.1:4196/ en el mismo equipo. No requiere compilación, cuentas ni descarga de recursos al jugar. La primera carga necesita el servidor para instalar el worker; después de la instalación la misma dirección funciona offline. Para usar una PWA desde otro dispositivo se necesita un origen seguro accesible desde él. No forma parte de la publicación.
 
 Resuelve el reto inicial, elige coche y pulsa Correr. Aceleración automática. Mantén ◀ o ▶ (flechas), Freno (↓) para frenar o derrapar al girar con velocidad, Nitro (espacio) para gastar la reserva. Derrapar recupera nitro. En la franja turquesa mantente a la derecha para aprovechar el atajo. Pausa con Ⅱ o Escape. La llegada otorga diez puntos; puedes repetir o volver al garaje. Inicio regresa al garaje. El panel de adultos da acceso al catálogo. Juego sin sonido.
 
 Family V2, perfil y retos locales de entrada y cada diez minutos proceden de `cmlozanos/home` (nitro-highway). [Pictogramas y atribución](READING_ASSETS.md) y [licencia de la fuente](family-v2/OFL.txt). No se envían respuestas al servidor.
 
-## Validar
+### Validar el archivo
 
 `make check` con Node 20: física a distintas cadencias, llegada, atajo, nitro, frenado y hashes de 100 pictogramas. `make browser` con servidor activo, Playwright 1.62.1 y Chromium disponibles (puede indicarse NODE_PATH y CHROME95_PATH). Usa perfil sintético de sumas, desconecta la red, corre e inspecciona el resultado. `SNAP` opcional: carpeta existente para capturas. Para comparar motores, `THREE_MODULE=/ruta/a/three.module.js make compare` con Three r160 local. No carga Three en el juego.
 
@@ -18,7 +28,7 @@ El microensayo mide 180 estados de carrera a 800×450, 80 bandas, seis coches si
 
 ## Apex Rush 3D · garaje y circuitos
 
-Con `make run`, abre [Apex Rush 3D](http://127.0.0.1:4196/prototype/). No sustituye la versión clásica. Usa WebGL 1, Three.js r160 local ([MIT](prototype/THREE-LICENSE.txt)) y el perfil, retos y puntos de Family V2. Caché propia. Si vienes de la versión antigua, recarga con conexión para que el navegador detecte el nuevo worker y vuelve a cargar una vez instalado. En adelante el juego busca cambios al abrir, recuperar el foco o la conexión, volver a Inicio y cada minuto en el menú visible. Una actualización completa se aplica en el menú, sin cortar la carrera ni borrar datos.
+Con `make run`, abre [Apex Rush 3D](http://127.0.0.1:4196/prototype/). Es la fuente de la versión pública. Usa WebGL 1, Three.js r160 local ([MIT](prototype/THREE-LICENSE.txt)) y el perfil, retos y puntos de Family V2. Caché propia. Si vienes de la versión antigua, recarga con conexión para que el navegador detecte el nuevo worker y vuelve a cargar una vez instalado. En adelante el juego busca cambios al abrir, recuperar el foco o la conexión, volver a Inicio y cada minuto en el menú visible. Una actualización completa se aplica en el menú, sin cortar la carrera ni borrar datos.
 
 - **[Carrera y copas](docs/career.md)**: 100 fases en diez temporadas, Escuela y Taller. En el [menú](docs/menu-3d.png) toca Dakar, Fórmula 1, Dunas, Karting o Urbano. En el selector toca un coche y arranca directamente con Automático o Manual.
 - **Garaje**: cambia con las flechas o deslizando el nombre; arrastra el coche para girarlo o usa los controles de giro. Las barras comparan velocidad, aceleración, agarre, derrape, nitro, resistencia y salto. Hay veinte carrocerías, pintura de fábrica y seis colores. Confirma con Elegir. Se recuerdan coche, pintura y última modalidad en el dispositivo si se permite almacenamiento. La pista se conserva durante la sesión.
