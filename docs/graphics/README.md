@@ -48,3 +48,5 @@ Costa en conducción automática, Chromium 95 de escritorio a 1280 × 800. Selec
 - `tests/graphics.cjs` y `tests/updates.cjs` en Chromium 95: perfiles, modelos, rebufo, actualización fallida y diferida, caché offline y aislamiento. Corregido un identificador reservado en el shader durante las pruebas.
 - `tests/wheels.cjs` y `tests/disciplines.cjs` en Chromium 95 y 151: 20 modelos, minimapa, pausa, cambios de tamaño y modos offline. Se espera a que el diseño adopte la nueva altura antes de comprobar la rotación.
 - `python3 tools/pages.py`: paquete LOCAL `909fab10a32868b2`, 139 archivos comprobados con `shasum -a 256 -c`; SHA-256 del manifiesto candidato `f922cdd93ae883582637d0024865d30eb2c85958b3d6a1292eded3d3e53ae9ca`. Recarga offline y modos con la ruta de Pages simulada en ambos navegadores. **No publicado en Pages**. El manifiesto de release `tools/pages.sha256` sigue fijado a la entrega anterior; no usar este candidato para publicar sin revisión y aprobación.
+
+[Prueba posterior: Brisa GT, costa, GLB y comparación de materiales](brisa/README.md)

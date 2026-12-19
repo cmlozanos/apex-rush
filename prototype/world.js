@@ -78,7 +78,7 @@ export function world(scene,index=0,drag=false,series){
   const [road,kerb,rail,floor]=raid?[0xe0a763,0xef5728,0xffdc57,0xce884a]:
     kart?[0x343849,0xffb91f,0x18ced1,0x72ac61]:closed?[0x40434c,0xe53936,0xffffff,0x65a156]:surfaces[theme];
   const shade=new T.Color(road).multiplyScalar(.91);
-  const material=surfaceMaterial(T,theme,series);
+  const material=surfaceMaterial(T,theme,series,index===0&&!drag&&!series);
   // Keep the complete deck and silhouettes; batch optional detail independently.
   const batch=()=>({positions:[],colors:[],coords:[],indices:[]});
   const base=batch(),detail=batch(),palette=new Map(),chunks=[];
@@ -429,6 +429,21 @@ export function world(scene,index=0,drag=false,series){
           }
           target=base;
         }else band(15,-.45,21,-28,0xb77059);
+        if(index===0&&!drag&&!series){
+          target=detail;
+          // Lower rail and reflectors give a continuous scale reference.
+          band(6.67,.35,6.67,.49,0xaebacc);
+          if(d%10===0){
+            const post=at(6.82);
+            profile(post,4,[[-.2,.105],[.95,.105,0x738190,0x344359],[1.1,.105,0xffc447,0xff8023]]);
+          }
+          if(d%15===0){
+            const bush=at(9+size*2);
+            profile(bush,8,[[-.65,2.4],[.37+size,1.75,0x378252,0x124332],
+              [.7+size,.95,0x549831,0x346230],[.91+size,0,0x91b945,0x418540]],wave,.32);
+          }
+          target=base;
+        }
         if(d%25===0)palm(d,side*(x+13));
       }
       if(d%60===0&&(side<0||section%3===0)){

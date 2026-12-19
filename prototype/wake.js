@@ -53,25 +53,25 @@ export function sand(scene){
     return mesh;
   }
   const tracks=batch(capacity*12,new T.ShaderMaterial({
-    transparent:true,depthWrite:false,side:T.DoubleSide,
+    transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{asphalt:{value:false}},
     vertexShader:`attribute vec2 effect; varying float alpha;
       void main(){alpha=effect.x;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying float alpha;
-      void main(){gl_FragColor=vec4(.14,.055,.018,alpha);
+    fragmentShader:`uniform bool asphalt;varying float alpha;
+      void main(){gl_FragColor=vec4(asphalt?vec3(.009):vec3(.14,.055,.018),alpha);
         #include <colorspace_fragment>
       }`
   }),T.Mesh);
   const spray=batch(capacity*10,new T.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{height:{value:1}},
+    transparent:true,depthWrite:false,uniforms:{height:{value:1},asphalt:tracks.material.uniforms.asphalt},
     vertexShader:`attribute vec2 effect;uniform float height;varying vec2 fx;
       void main(){vec4 p=modelViewMatrix*vec4(position,1.);fx=effect;
         gl_PointSize=max(1.,effect.y*height*projectionMatrix[1][1]*.5/max(.1,-p.z));
         gl_Position=projectionMatrix*p;}`,
-    fragmentShader:`varying vec2 fx;
+    fragmentShader:`uniform bool asphalt;varying vec2 fx;
       void main(){float r=length(gl_PointCoord*2.-1.);
         float a=1.-smoothstep(fx.y>.1?0.:.72,1.,r);
         vec3 tint=fx.y>.1?vec3(1.,.63,.31):vec3(.57,.26,.07);
-        gl_FragColor=vec4(tint,fx.x*a);
+        gl_FragColor=vec4(asphalt?vec3(.75,.79,.82):tint,fx.x*a);
         #include <colorspace_fragment>
       }`
   }),T.Points);
@@ -91,6 +91,8 @@ export function sand(scene){
     if(!active||run!==s){history.length=0;broken=true;run=active?s:null;}
     tracks.visible=spray.visible=false;
     if(!active)return;
+    const asphalt=s.series!=='raid';
+    tracks.material.uniforms.asphalt.value=asphalt;
     const {axle,trackHalf}=vehicle;
     const last=history.at(-1),speed=Math.min(1,Math.abs(s.v)/65);
     if(s.flight||speed<.02)broken=true;
@@ -101,7 +103,7 @@ export function sand(scene){
       const tyres=[-1,1].map(side=>{
         const d=s.d-axle*cos-side*trackHalf*sin,x=s.x-axle*sin+side*trackHalf*cos;
         const y=Drive.ramp(d,x)+.045,width=.09+.06*speed;
-        return [point(d,x-width,y),point(d,x+width,y)];
+        return [point(d,x-width,y,s.branch),point(d,x+width,y,s.branch)];
       });
       history.push({d:s.d,time:s.time,tyres,strength,broken});broken=false;
       if(history.length>capacity)history.shift();
@@ -119,7 +121,7 @@ export function sand(scene){
         }
         if(!motion||age>.55)continue;
         const side=2*j-1,force=h.strength;
-        for(let k=0;k<=level+1;k++){
+        for(let k=0;k<=(asphalt?0:level+1);k++){
           const seed=Math.sin(h.d*37+k*13+j),dust=k===0;
           const rise=dust?.18+age*(1+force):age*(2+force*5+seed*2-16*age);
           if(rise<0)continue;

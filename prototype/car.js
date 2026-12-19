@@ -284,6 +284,23 @@ export function car(T, color, index = 0, level = 1, style = {}) {
       panel(black,[x,.16,2.3],[x+.052,.16,2.3],[x+.015,.41,2.29]);
     }
 
+    if (level > 0) {
+      // Brisa: stalks, sculpted mirror shells and reflective inserts.
+      tube([.79,.84,-.53],[1.035,.97,-.45],.024,carbon);
+      const pod = (x,h) => [[x,.98-h,-.37],[x,.98-h,-.5],
+        [x,.98+h,-.58],[x,1+h,-.41],[x,.98-h,-.37]];
+      const inner=pod(1,.053),outer=pod(1.19,.034);
+      strip(inner,outer,[carbon,paint,light,glass]);
+      panel(shade,...outer.slice(0,4));
+      panel(carbon,...inner.slice(0,4));
+      // Recessed centre vent, bridge light and vertical diffuser vanes.
+      for (let i=0;i<3;i++) bar(.04,.6,.531+i*.031,.545+i*.031,2.241,2.264,carbon,steel);
+      panel(brakeStrip,[0,.76,2.267],[.25,.77,2.267],[.25,.79,2.267],[0,.78,2.267]);
+      for(const x of [.15,.29,.75,.84]) {
+        panel(carbon,[x,.13,2.35],[x,.16,2.19],[x,.42,2.285],[x,.29,2.35]);
+        bar(x,x+.018,.13,.29,2.29,2.35,steel,carbon);
+      }
+    }
     if (style.wing) return;
     // Swept carbon wing, twin pylons and upturned tips.
     panel(black,[.43,.81,1.77],[.5,.81,1.93],[.57,1.08,2.04],[.51,1.08,1.94]);

@@ -3,6 +3,7 @@ import * as T from '../prototype/three.module.js';
 import {car} from '../prototype/car.js';
 import {world,point} from '../prototype/world.js';
 import {support,detail,suspension} from '../prototype/ride.js';
+import {sand} from '../prototype/wake.js';
 import {quality} from '../prototype/quality.js';
 globalThis.window=globalThis;
 await import('../prototype/physics.js');
@@ -56,6 +57,21 @@ for(let n=0;n<33;n++){
   const {length,split,join}=Drive.course();
   const root=new T.Group(),update=world(root,i,false,series);
   inspect(root,'track '+i);
+  assert.equal(!!root.children[0].material.defines?.COAST,n===0);
+  if(n===0){
+    const scene=new T.Scene(),draw=sand(scene),vehicle={axle:1.4,trackHalf:.86};
+    const [marks,smoke]=scene.children;
+    const s={d:40,v:30,x:0,time:1,series:'',branch:0};
+    draw(s,vehicle,0,2,true,true,600);
+    assert.ok(smoke.visible&&!marks.visible);
+    s.d++;s.time+=.04;draw(s,vehicle,0,2,true,false,600);
+    assert.ok(!smoke.visible&&marks.visible);
+    assert.equal(marks.geometry.drawRange.count,12);
+    draw(s,vehicle,0,2,false,true,600);
+    assert.ok(!smoke.visible&&!marks.visible);
+    draw({...s,series:'raid'},vehicle,0,2,true,true,600);
+    assert.ok(!marks.visible&&!smoke.material.uniforms.asphalt.value);
+  }
   if(Drive.course().laps>1){
     for(const x of [-14,0,14])for(const d of [-10,-.01,0,.01,9,55]){
       assert.ok(point(d,x).distanceTo(point(d+length,x))<1e-6);

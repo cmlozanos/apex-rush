@@ -66,8 +66,9 @@ export function atmosphere(T){
   return {high,low,sun,sky,update};
 }
 
-export function surfaceMaterial(T,theme,series){
+export function surfaceMaterial(T,theme,series,coast=false){
   const mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+  if(coast)mat.defines={COAST:1};
   const uniforms={grainMap:{value:grain(T)},tier:{value:1},flow:{value:0},neon:{value:Number(series!=='formula'&&series!=='kart'&&(theme===1||theme===7))}};
   mat.userData.quality=(level,time)=>{
     uniforms.tier.value=level;
@@ -103,6 +104,16 @@ export function surfaceMaterial(T,theme,series){
         if(tier>.5)value+=.28*(texture2D(grainMap,p*.48).r-.5);
         base*=mix(.89,value,nearMix)*(1.-.4*smoothstep(4.9,6.5,side));
         base+=vec3(.035,.043,.066)*(1.-nearMix);
+        #ifdef COAST
+          // Packed microrelief and roughness from the repeating aggregate.
+          // Keep highlights out of the distance where texels become subpixel.
+          if(tier>.5){
+            vec2 slope=(grit.rb-.5)*.24;
+            float roughness=clamp(.82-.32*wear+.25*(coarse-.5),.35,1.);
+            float glint=max(0.,.94-abs(p.x*.24+slope.x)-abs(slope.y));
+            base+=vec3(.099,.084,.068)*glint*(1.-roughness)*nearMix;
+          }
+        #endif
         // Darker shoulder and soft guardrail occlusion, aligned with the road.
         float border=1.-smoothstep(0.,1.65,6.6-side);
         base*=1.-.35*border;

@@ -158,7 +158,8 @@ function init(){
         (flying?0:ground.bank)+(i?0:s.roll),'YXZ');
       if(!i){
         body.userData.setBrake(cockpit.braking());
-        const active=s.series==='raid'&&(mode==='race'||mode==='pause');
+        const skid=selection.track===0&&s.model===0&&!s.series&&!s.drag&&s.drift&&level>0;
+        const active=(s.series==='raid'||skid)&&(mode==='race'||mode==='pause');
         if(active&&!drawSand)drawSand=sand(scene);
         if(drawSand)drawSand(s,body.userData,heading,level,active,motion,canvas.height);
       }
